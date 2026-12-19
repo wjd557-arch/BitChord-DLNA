@@ -7,6 +7,7 @@ Originally modified for personal use with Sonos speakers.
 
 ### Tested Devices
 - Sonos Era 300 — Working
+- Sonos Beam 1 Gen - Working
 
 ### Known Issues
 - FiiO SR11 — Volume control works, but playback fails.
