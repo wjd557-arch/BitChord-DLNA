@@ -1,3 +1,22 @@
+# BitChord-DLNA
+
+An unofficial fork of BitChord with experimental
+DLNA/UPnP casting support.
+
+Originally modified for personal use with Sonos speakers.
+
+### Tested Devices
+- Sonos Era 300 — Working
+
+### Known Issues
+- FiiO SR11 — Volume control works, but playback fails.
+- Compatibility with other DLNA devices is unverified.
+
+This fork is provided as-is.
+Further updates are not guaranteed.
+
+---
+
 <div align="center">
 
 <br/>
