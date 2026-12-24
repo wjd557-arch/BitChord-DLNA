@@ -100,6 +100,14 @@ fun DriveBackupScreen(
     val result by DriveBackup.result.collectAsStateWithLifecycle()
     val available = remember { DriveAuth.available(context) }
 
+    fun connectionMessage(error: Exception): String {
+        val message = error.message ?: return context.getString(R.string.unknown_error)
+        return if ("UNREGISTERED_ON_API_CONSOLE" in message) {
+            "Google Drive sync is unavailable. Register the Android OAuth client for " +
+                context.packageName + " and this build’s signing certificate SHA-1 in Google Cloud."
+        } else message
+    }
+
     var connectError by remember { mutableStateOf<String?>(null) }
     // What to do once the consent sheet is answered: connecting is its own
     // errand, but "Sync now" on a lost grant should carry on afterwards.
@@ -131,10 +139,10 @@ fun DriveBackupScreen(
                 throw e
             } catch (e: ApiException) {
                 if (e.statusCode != CommonStatusCodes.CANCELED) {
-                    connectError = e.message ?: context.getString(R.string.unknown_error)
+                    connectError = connectionMessage(e)
                 }
             } catch (e: Exception) {
-                connectError = e.message ?: context.getString(R.string.unknown_error)
+                connectError = connectionMessage(e)
             }
         }
     }
@@ -156,7 +164,7 @@ fun DriveBackupScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                connectError = e.message ?: context.getString(R.string.unknown_error)
+                connectError = connectionMessage(e)
             }
         }
     }
