@@ -1,7 +1,7 @@
-name: BitChord 1.12 DLNA prerelease
+name: DLNA smart buffering test
 on:
   push:
-    branches: ['release/v1.12-dlna.1']
+    branches: ['test/dlna-smart-buffer-112']
 permissions:
   contents: read
 jobs:
@@ -29,33 +29,16 @@ jobs:
           ./gradlew :app:assembleDevDebug
           mkdir release
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          for arch in arm64-v8a armeabi-v7a x86_64 universal; do
+          for arch in universal; do
             apk="app/build/outputs/apk/dev/debug/app-dev-$arch-debug.apk"
             "$signer" verify "$apk"
-            cp "$apk" "release/BitChord-v1.12-dlna.1-$arch.apk"
+            cp "$apk" "release/BitChord-v1.12-dlna-smart-test-$arch.apk"
           done
           cd release
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: dlna-apks
+          name: dlna-smart-test
           path: release/
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: dlna-apks
-          path: release
-      - name: Publish verified assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cd release
-          sha256sum -c SHA256SUMS.txt
-          gh release create v1.12-dlna.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title 'BitChord 1.12 – DLNA & Sonos Support (Unofficial Build)' \
-            --notes 'Based on TeamBitChord/BitChord v1.12 and the DLNA work in TeamBitChord/BitChord#1606 by datingesp-hash. Adds UPnP discovery, local HTTP audio relay, Sonos room handling and a metadata retry for compatible renderers. Device compatibility on v1.12 is unverified. Google Drive sync is unavailable. These are development builds. Back up local data before switching signing keys.' *.apk SHA256SUMS.txt
+      - name: Run smart buffering tests
+        run: ./gradlew :app:testDevDebugUnitTest --tests '*SmartBuffer*' --tests '*SmartTrackBuffer*'
