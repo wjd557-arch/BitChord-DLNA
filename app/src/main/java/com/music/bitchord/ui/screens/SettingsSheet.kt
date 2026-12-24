@@ -1308,13 +1308,13 @@ fun SettingsScreen(
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
-            val glowTitle = if (koreanGlow) "홈 상단 그라데이션" else "Home header gradient"
+            val glowTitle = if (koreanGlow) "상단 그라데이션" else "Header gradient"
             row(glowTitle, "ambient", "gradient", "배경", "그라데이션") {
                 SettingsRow(
                     icon = SfIcons.Brightness,
                     title = glowTitle,
-                    subtitle = if (koreanGlow) "앨범 커버 색상으로 홈 화면 상단을 은은하게 물들입니다."
-                        else "Tint the top of Home with colors from visible artwork.",
+                    subtitle = if (koreanGlow) "앨범 커버 색상으로 화면 상단을 은은하게 물들입니다."
+                        else "Tint page headers with colors from visible artwork.",
                     trailing = {
                         IosSwitch(checked = homeAmbient, onCheckedChange = AppSettings::setHomeAmbient)
                     },

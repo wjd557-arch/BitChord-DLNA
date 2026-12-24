@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.screens
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
@@ -64,7 +65,7 @@ internal fun Modifier.homeCover(url: String?): Modifier {
 }
 
 @Composable
-internal fun HomeWash(lights: HomeLights, modifier: Modifier) {
+private fun HomeWash(lights: HomeLights, modifier: Modifier, fallback: String?) {
     var cover by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(lights) {
         snapshotFlow { lights.nearest(.34f, .14f) }
@@ -88,17 +89,43 @@ internal fun HomeWash(lights: HomeLights, modifier: Modifier) {
         return animateColorAsState(lerp(base, color, if (dark) .54f else .34f),
             tween(if (reduce) 0 else 320), label = "Home artwork wash").value
     }
-    val top = tint(cover)
-    Box(modifier.onGloballyPositioned { lights.viewport = it.boundsInRoot() }.drawWithCache {
-        val radius = minOf(size.width * .64f, size.height * .37f).coerceAtLeast(1f)
-        val wash = Brush.radialGradient(
-            0f to top,
-            .42f to lerp(base, top, .85f),
-            .74f to lerp(base, top, .35f),
-            1f to base,
-            center = androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
-            radius = radius,
-        )
-        onDrawBehind { drawRect(wash, size = androidx.compose.ui.geometry.Size(size.width, radius)) }
-    })
+    val top = tint(cover ?: fallback)
+    Box(modifier.onGloballyPositioned { lights.viewport = it.boundsInRoot() }.headerTint(top, base))
+}
+
+private fun Modifier.headerTint(top: Color, base: Color) = drawWithCache {
+    val depth = minOf(size.width * .58f, size.height * .34f).coerceAtLeast(1f)
+    val edge = Brush.verticalGradient(
+        0f to lerp(base, top, .68f), .54f to lerp(base, top, .26f), 1f to base,
+        endY = depth * .87f,
+    )
+    val glow = Brush.radialGradient(
+        0f to top, .4f to top.copy(alpha = .76f), .78f to top.copy(alpha = .19f),
+        1f to top.copy(alpha = 0f),
+        center = androidx.compose.ui.geometry.Offset(size.width * .5f, 0f),
+        radius = depth,
+    )
+    val area = androidx.compose.ui.geometry.Size(size.width, depth)
+    onDrawBehind {
+        drawRect(edge, size = area)
+        drawRect(glow, size = area)
+    }
+}
+
+@Composable
+fun AmbientPage(fallback: String?, content: @Composable () -> Unit) {
+    val enabled by HomeAmbientPreference.enabled.collectAsStateWithLifecycle()
+    val lights = remember(enabled) { if (enabled) HomeLights() else null }
+    CompositionLocalProvider(LocalHomeLights provides lights) {
+        Box(Modifier.fillMaxSize()) {
+            if (lights != null) HomeWash(lights, Modifier.matchParentSize(), fallback)
+            content()
+        }
+    }
+}
+
+@Composable
+fun Modifier.detailHeaderTint(base: Color, accent: Color): Modifier {
+    val enabled by HomeAmbientPreference.enabled.collectAsStateWithLifecycle()
+    return if (enabled) headerTint(lerp(base, accent, .32f), base) else this
 }
