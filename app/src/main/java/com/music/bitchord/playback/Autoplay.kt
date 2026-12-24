@@ -106,7 +106,9 @@ suspend fun loadAutoplayTracks(
     // they would only be converted again, when the station's songs are the answer.
     val videos = seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
     val related = YtMusicRepository.radio(seed, preferVideo = videos).getOrElse { return Result.failure(it) }
-    val extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
+    val seen = existing.mapNotNullTo(hashSetOf(), Song::autoplayKey)
+    val filtered = related.filter { song -> song.autoplayKey()?.let(seen::add) ?: true }
+    val extra = QueueBuilder.extend(existing, filtered, limit, preferVideos = videos)
     if (extra.isEmpty()) return Result.success(emptyList())
 
     return Result.success(extra.map {
@@ -117,4 +119,23 @@ suspend fun loadAutoplayTracks(
             playbackSourceId = seedSong.playbackSourceId,
         ).asQueueEntry(QueueTier.AUTOPLAY)
     })
+}
+
+// Match alternate uploads without collapsing live, remix and cover versions.
+private val uploadLabel = Regex(
+    """(?i)[(\[]\s*(?:feat\.? |ft\.? |official |lyrics?\b|music video|mv\b|m/v|audio\b|(?:\d{4} )?remaster|뮤직비디오|가사)[^\])]*[\])]""" +
+        """|\s+(?:-\s*)?(?:official (?:music )?(?:video|audio)|lyrics?|music video|m/?v|(?:\d{4} )?remaster(?:ed)?(?: \d{4})?)\s*$""",
+)
+private val nonWord = Regex("""[^\p{L}\p{N}]""")
+private val creditSeparator = Regex("""(?i)\s+(?:feat\.?|ft\.?|&|x)\s+|, | • """)
+private fun compact(value: String) =
+    java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC).lowercase().replace(nonWord, "")
+
+internal fun Song.autoplayKey(): Pair<String, String>? {
+    val lead = compact(artist.lowercase().substringBefore(" - topic").split(creditSeparator, 2).first())
+    if (lead.isEmpty()) return null
+    val clean = title.replace(uploadLabel, "").trim()
+    val rest = clean.substringAfter(" - ", "")
+    val name = compact(if (rest.isNotBlank() && compact(clean.substringBefore(" - ")) == lead) rest else clean)
+    return if (name.isEmpty()) null else lead to name
 }

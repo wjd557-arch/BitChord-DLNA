@@ -1247,10 +1247,33 @@ class PlaybackService : MediaLibraryService() {
      * time: the one [player] names.
      */
     private val playbackListener = object : Player.Listener {
+        private fun removeAutoplayDuplicate(player: Player) {
+            if (player.repeatMode == Player.REPEAT_MODE_ONE ||
+                !player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+            ) return
+            val current = player.currentMediaItem ?: return
+            val index = player.nextMediaItemIndex
+            if (index <= player.currentMediaItemIndex || index >= player.mediaItemCount) return
+            val next = player.getMediaItemAt(index)
+            if (next.queueTier != QueueTier.AUTOPLAY) return
+            val sameId = current.mediaId.isNotEmpty() && current.mediaId == next.mediaId
+            if (sameId || current.toSong().autoplayKey()?.let { it == next.toSong().autoplayKey() } == true) {
+                player.removeMediaItem(index)
+            }
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             val activePlayer = this@PlaybackService.player ?: return
             if (player === activePlayer) updateAudioEffectSession(activePlayer)
             if (player === activePlayer) {
+                if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                    events.contains(Player.EVENT_TIMELINE_CHANGED)
+                ) {
+                    // Wait until the current listener batch has finished before editing the queue.
+                    android.os.Handler(player.applicationLooper).post {
+                        if (player === this@PlaybackService.player) removeAutoplayDuplicate(player)
+                    }
+                }
                 queueUndoMutationSettled?.complete(Unit)
                 queueUndoRestoreBatch?.takeIf { it.matches(activePlayer) }?.settled?.complete(Unit)
             }
