@@ -469,6 +469,13 @@ class MainActivity : AppCompatActivity() {
             val iosOverscrollFactory = rememberIosOverscrollFactory()
             val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
             val composeView = LocalView.current
+            // Keep the whole activity awake, including audio-only playback.
+            val keepAwake by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
+            DisposableEffect(composeView, keepAwake) {
+                val previous = composeView.keepScreenOn
+                composeView.keepScreenOn = keepAwake
+                onDispose { composeView.keepScreenOn = previous }
+            }
             LaunchedEffect(highPerformance, performanceRefreshRate, composeView) {
                 applyPerformanceMode(highPerformance, performanceRefreshRate, composeView)
             }
