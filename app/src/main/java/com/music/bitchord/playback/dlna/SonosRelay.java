@@ -7,7 +7,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.regex.*;
 
-/** One local endpoint per Sonos session. No remote URL, credentials or file paths in requests. */
+/** One local endpoint per DLNA session. No remote URL, credentials or file paths in requests. */
 final class SonosRelay implements Closeable {
     private static final class Entry {
         final File file;
@@ -96,6 +96,8 @@ final class SonosRelay implements Closeable {
                 }
                 if (start>end) { send(out,"416 Range Not Satisfiable\r\nContent-Range: bytes */"+n+"\r\nContent-Length: 0"); return; }
                 long left=end-start+1;
+                android.util.Log.i("BitChordDlna", "Relay " + line[0] + " status=" + (partial ? 206 : 200)
+                        + " format=" + (file.flac ? "flac" : "m4a") + " bytes=" + left);
                 send(out,(partial ? "206 Partial Content\r\nContent-Range: bytes "+start+"-"+end+"/"+n : "200 OK")
                     +"\r\nContent-Type: "+(file.flac?"audio/flac":"audio/mp4")+"\r\nAccept-Ranges: bytes\r\ntransferMode.dlna.org: Streaming\r\nContent-Length: "+left);
                 if (line[0].equals("HEAD")) return;

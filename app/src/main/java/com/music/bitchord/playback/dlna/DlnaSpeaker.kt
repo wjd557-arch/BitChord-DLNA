@@ -132,7 +132,9 @@ internal class DlnaSpeaker(
         if (active) stop(resumeHere = false) // another renderer: hand back first, then over
         val player = localPlayer() ?: return
         if (player.mediaItemCount == 0) return
-        relay = if (target.name.contains("Sonos", true) || target.id.contains("RINCON_", true)) SonosRelay(target.groupHosts) else null
+        val isSonos = target.isSonosRoom()
+        relay = SonosRelay(if (isSonos) target.groupHosts else emptyList())
+        Log.i(TAG, "DLNA session sonos=$isSonos")
         device = target
         active = true
         failures = 0
@@ -144,7 +146,7 @@ internal class DlnaSpeaker(
         player.stop()
         load(player.currentMediaItem, position, play = wasPlaying)
         startPolling()
-        if (relay != null) inspectChannels(target)
+        if (isSonos) inspectChannels(target)
         refreshVolume()
         sink?.onRemoteRouteChanged()
         changed()
@@ -316,6 +318,9 @@ internal class DlnaSpeaker(
 
     // ---- loading ------------------------------------------------------------------
 
+    private fun DlnaDevice.isSonosRoom() =
+        name.contains("Sonos", true) || id.contains("RINCON_", true)
+
     private var relay: SonosRelay? = null
 
     // Use a real AAC rendition for YouTube tracks, including the gapless next track.
@@ -337,7 +342,7 @@ internal class DlnaSpeaker(
         val localFlac = local && (uri.lastPathSegment?.endsWith(".flac", true) == true ||
             item.localConfiguration?.mimeType?.contains("flac", true) == true ||
             context.contentResolver.getType(uri)?.contains("flac", true) == true)
-        if (!localFlac && (local || !DlnaOutput.option("flac"))) return null
+        if (!localFlac && (local || (target.isSonosRoom() && !DlnaOutput.option("flac")))) return null
         val remote = if (local) null else resolve(item)?.takeIf { it.mimeType.contains("flac", true) } ?: return null
         val tmp = java.io.File.createTempFile("bc-sonos-", ".flac", context.cacheDir)
         var keep = false
@@ -374,7 +379,7 @@ internal class DlnaSpeaker(
                 val channels = ((header ushr 9) and 7) + 1
                 val bits = ((header ushr 4) and 31) + 1
                 require(hz in 8000..48000 && channels <= 2 && bits in 16..24)
-                Log.i(TAG, "Sonos FLAC $hz Hz $bits bit")
+                Log.i(TAG, "DLNA FLAC $hz Hz $bits bit")
             }
             val url = server.publish(target.avTransportUrl, tmp, tmp.length())
             keep = true
@@ -385,6 +390,19 @@ internal class DlnaSpeaker(
     }
 
     private suspend fun forSpeaker(target: DlnaDevice, item: MediaItem, ahead: Boolean = false): CastStream? {
+        try {
+            return relayStream(target, item, ahead)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (target.isSonosRoom()) throw e
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Relay failed: ${e.javaClass.simpleName}, trying direct URL")
+            return resolve(item)
+        }
+    }
+
+    private suspend fun relayStream(target: DlnaDevice, item: MediaItem, ahead: Boolean = false): CastStream? {
         val server = relay ?: return resolve(item)
         val uri = item.localConfiguration?.uri
         val id = (if (uri?.scheme == "bitchord" && uri.isHierarchical) uri.getQueryParameter("v") else null)
@@ -467,7 +485,7 @@ internal class DlnaSpeaker(
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                Log.w(TAG, "could not resolve ${item.mediaId}", t)
+                Log.w(TAG, "DLNA resolve failed: ${t.javaClass.simpleName}")
                 null
             }
             if (gen != generation || !active) return@launch
@@ -484,16 +502,36 @@ internal class DlnaSpeaker(
             val playNow = wantsPlay
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    Upnp.soap(
-                        target.avTransportUrl, Upnp.AV_TRANSPORT, "SetAVTransportURI",
-                        INSTANCE + listOf("CurrentURI" to stream.url, "CurrentURIMetaData" to didl(item, stream)),
-                    )
-                    if (playNow) Upnp.soap(target.avTransportUrl, Upnp.AV_TRANSPORT, "Play", INSTANCE + listOf("Speed" to "1"))
+                    val attempts = if (target.isSonosRoom()) 1 else 3
+                    for (attempt in 0 until attempts) {
+                        coroutineContext.ensureActive()
+                        val metadata = when (attempt) {
+                            0 -> didl(item, stream)
+                            1 -> didl(item, stream, minimal = true)
+                            else -> ""
+                        }
+                        try {
+                            Log.i(TAG, "SetAVTransportURI mime=${stream.mimeType} attempt=${attempt + 1}")
+                            Upnp.soap(
+                                target.avTransportUrl, Upnp.AV_TRANSPORT, "SetAVTransportURI",
+                                INSTANCE + listOf("CurrentURI" to stream.url, "CurrentURIMetaData" to metadata),
+                            )
+                            break
+                        } catch (e: Upnp.SoapError) {
+                            Log.w(TAG, "SetAVTransportURI rejected code=${e.code}")
+                            if (attempt + 1 == attempts || e.code !in setOf(402, 500, 501, 714, 716)) throw e
+                        }
+                    }
+                    coroutineContext.ensureActive()
+                    if (playNow) {
+                        Upnp.soap(target.avTransportUrl, Upnp.AV_TRANSPORT, "Play", INSTANCE + listOf("Speed" to "1"))
+                        Log.i(TAG, "Play accepted")
+                    }
                 }
             }
             if (gen != generation || !active) return@launch
             result.onFailure {
-                Log.w(TAG, "load failed on ${target.name}", it)
+                Log.w(TAG, "DLNA load failed: ${it.javaClass.simpleName} code=${(it as? Upnp.SoapError)?.code}")
                 loading = false
                 wantsPlay = false
                 say(R.string.cast_track_unsupported)
@@ -721,7 +759,7 @@ internal class DlnaSpeaker(
     }
 
     /** DIDL-Lite for [item]: what the renderer shows (title, artist, album, artwork) and what the stream is. */
-    private fun didl(item: MediaItem, stream: CastStream): String {
+    private fun didl(item: MediaItem, stream: CastStream, minimal: Boolean = false): String {
         val meta = item.mediaMetadata
         val e = Upnp::escape
         return buildString {
@@ -729,12 +767,14 @@ internal class DlnaSpeaker(
             append("xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">")
             append("<item id=\"${e(item.mediaId)}\" parentID=\"0\" restricted=\"1\">")
             append("<dc:title>${e(meta.title?.toString() ?: "BitChord")}</dc:title>")
-            meta.artist?.toString()?.let { append("<upnp:artist>${e(it)}</upnp:artist><dc:creator>${e(it)}</dc:creator>") }
-            meta.albumTitle?.toString()?.let { append("<upnp:album>${e(it)}</upnp:album>") }
-            meta.artworkUri?.takeIf { it.scheme == "http" || it.scheme == "https" }
-                ?.let { append("<upnp:albumArtURI>${e(it.toString())}</upnp:albumArtURI>") }
+            if (!minimal) {
+                meta.artist?.toString()?.let { append("<upnp:artist>${e(it)}</upnp:artist><dc:creator>${e(it)}</dc:creator>") }
+                meta.albumTitle?.toString()?.let { append("<upnp:album>${e(it)}</upnp:album>") }
+                meta.artworkUri?.takeIf { it.scheme == "http" || it.scheme == "https" }
+                    ?.let { append("<upnp:albumArtURI>${e(it.toString())}</upnp:albumArtURI>") }
+            }
             append("<upnp:class>object.item.audioItem.musicTrack</upnp:class>")
-            val duration = meta.durationMs?.takeIf { it > 0 }?.let { " duration=\"${Upnp.formatTime(it)}.000\"" }.orEmpty()
+            val duration = meta.durationMs?.takeIf { !minimal && it > 0 }?.let { " duration=\"${Upnp.formatTime(it)}.000\"" }.orEmpty()
             append("<res protocolInfo=\"http-get:*:${e(stream.mimeType)}:*\"$duration>${e(stream.url)}</res>")
             append("</item></DIDL-Lite>")
         }
