@@ -1,0 +1,61 @@
+name: BitChord 1.12 DLNA prerelease
+on:
+  push:
+    branches: ['release/v1.12-dlna.1']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'wjd557-arch/BitChord-DLNA'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare Android SDK
+        run: sdkmanager 'platforms;android-37' 'platforms;android-36'
+      - name: Build and verify phone APKs
+        env:
+          KEY: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -eu
+          if [ -n "$KEY" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$KEY" | base64 -d > ~/.android/debug.keystore
+          fi
+          ./gradlew :app:assembleDevDebug
+          mkdir release
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for arch in arm64-v8a armeabi-v7a x86_64 universal; do
+            apk="app/build/outputs/apk/dev/debug/app-dev-$arch-debug.apk"
+            "$signer" verify "$apk"
+            cp "$apk" "release/BitChord-v1.12-dlna.1-$arch.apk"
+          done
+          cd release
+          sha256sum *.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dlna-apks
+          path: release/
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dlna-apks
+          path: release
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          gh release create v1.12-dlna.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title 'BitChord 1.12 – DLNA & Sonos Support (Unofficial Build)' \
+            --notes 'Based on TeamBitChord/BitChord v1.12 and the DLNA work in TeamBitChord/BitChord#1606 by datingesp-hash. Adds UPnP discovery, local HTTP audio relay, Sonos room handling and a metadata retry for compatible renderers. Device compatibility on v1.12 is unverified. Google Drive sync is unavailable. These are development builds. Back up local data before switching signing keys.' *.apk SHA256SUMS.txt
