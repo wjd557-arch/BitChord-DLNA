@@ -231,7 +231,9 @@ fun HomeScreen(
     LaunchedEffect(refreshing) { if (refreshing) moodSeed = Random.nextInt() }
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
+    val homeLights = remember { HomeLights() }
     CompositionLocalProvider(
+        LocalHomeLights provides homeLights,
         LocalArtworkMotion provides (artworkMotion && feedReady),
         LocalArtworkImages provides feedReady,
     ) {
@@ -240,6 +242,7 @@ fun HomeScreen(
     PausedWhileScrolling(listState) {
 
     Box(modifier) {
+    HomeWash(homeLights, Modifier.matchParentSize())
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -657,6 +660,7 @@ fun CompactTrackRow(
 ) {
     Row(
         modifier = Modifier
+            .homeCover(thumbnailUrl)
             .fillMaxWidth()
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
@@ -1156,6 +1160,7 @@ fun VideoShelfCard(
 ) {
     Column(
         modifier = modifier
+            .homeCover(item.thumbnailUrl)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
@@ -1307,6 +1312,7 @@ internal fun ShelfCard(
 ) {
     Column(
         modifier = modifier
+            .homeCover(item.thumbnailUrl)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
