@@ -21,6 +21,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
+object HomeAmbientPreference {
+    val enabled = kotlinx.coroutines.flow.MutableStateFlow(true)
+}
+
 internal class HomeLights {
     var viewport by mutableStateOf(Rect.Zero)
     val covers = mutableStateMapOf<Any, Pair<String, Rect>>()
@@ -61,12 +65,12 @@ internal fun Modifier.homeCover(url: String?): Modifier {
 
 @Composable
 internal fun HomeWash(lights: HomeLights, modifier: Modifier) {
-    var urls by remember { mutableStateOf<Pair<String?, String?>>(null to null) }
+    var cover by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(lights) {
-        snapshotFlow { lights.nearest(.28f, .22f) to lights.nearest(.64f, .75f) }
-            .collectLatest { pair ->
+        snapshotFlow { lights.nearest(.34f, .14f) }
+            .collectLatest { url ->
                 delay(100)
-                urls = pair
+                cover = url
             }
     }
     val base = MaterialTheme.colorScheme.background
@@ -81,19 +85,20 @@ internal fun HomeWash(lights: HomeLights, modifier: Modifier) {
             "ambient:rose" -> Color(0xFFDE456A)
             else -> lerp(palette.wash, palette.accent, .72f)
         }
-        return animateColorAsState(lerp(base, color, if (dark) .43f else .29f),
+        return animateColorAsState(lerp(base, color, if (dark) .54f else .34f),
             tween(if (reduce) 0 else 320), label = "Home artwork wash").value
     }
-    val top = tint(urls.first)
-    val bottom = tint(urls.second)
+    val top = tint(cover)
     Box(modifier.onGloballyPositioned { lights.viewport = it.boundsInRoot() }.drawWithCache {
-        val wash = Brush.verticalGradient(
+        val radius = minOf(size.width * .64f, size.height * .37f).coerceAtLeast(1f)
+        val wash = Brush.radialGradient(
             0f to top,
-            .26f to lerp(base, top, .77f),
-            .49f to lerp(base, lerp(top, bottom, .5f), .28f),
-            .78f to lerp(base, bottom, .81f),
-            1f to bottom,
+            .42f to lerp(base, top, .85f),
+            .74f to lerp(base, top, .35f),
+            1f to base,
+            center = androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
+            radius = radius,
         )
-        onDrawBehind { drawRect(wash) }
+        onDrawBehind { drawRect(wash, size = androidx.compose.ui.geometry.Size(size.width, radius)) }
     })
 }

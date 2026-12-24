@@ -231,7 +231,8 @@ fun HomeScreen(
     LaunchedEffect(refreshing) { if (refreshing) moodSeed = Random.nextInt() }
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
-    val homeLights = remember { HomeLights() }
+    val ambientEnabled by HomeAmbientPreference.enabled.collectAsStateWithLifecycle()
+    val homeLights = remember(ambientEnabled) { if (ambientEnabled) HomeLights() else null }
     CompositionLocalProvider(
         LocalHomeLights provides homeLights,
         LocalArtworkMotion provides (artworkMotion && feedReady),
@@ -242,7 +243,7 @@ fun HomeScreen(
     PausedWhileScrolling(listState) {
 
     Box(modifier) {
-    HomeWash(homeLights, Modifier.matchParentSize())
+    if (homeLights != null) HomeWash(homeLights, Modifier.matchParentSize())
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
