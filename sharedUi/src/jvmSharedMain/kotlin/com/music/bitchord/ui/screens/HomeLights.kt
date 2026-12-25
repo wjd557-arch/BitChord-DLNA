@@ -21,6 +21,7 @@ import com.music.bitchord.ui.theme.rememberArtworkPalette
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import androidx.compose.ui.geometry.Size
 
 object HomeAmbientPreference {
     val enabled = kotlinx.coroutines.flow.MutableStateFlow(true)
@@ -30,22 +31,24 @@ internal class HomeLights {
     var viewport by mutableStateOf(Rect.Zero)
     val covers = mutableStateMapOf<Any, Pair<String, Rect>>()
 
-    fun nearest(x: Float, y: Float): String? {
+    // Choose the first visible band of artwork, ignoring slivers left by a scroll.
+    // Quantize the horizontal centers so sub-pixel movement does not trigger decoding.
+    fun row(): List<Pair<String, Float>> {
         val screen = viewport
-        if (screen.isEmpty) return null
-        val px = screen.left + screen.width * x
-        val py = screen.top + screen.height * y
-        var best = Float.MAX_VALUE
-        var chosen: String? = null
-        for ((url, bounds) in covers.values) {
-            if (bounds.isEmpty || !bounds.overlaps(screen)) continue
-            val cost = abs(bounds.center.y - py) + abs(bounds.center.x - px) * 0.65f
-            if (cost < best) {
-                chosen = url
-                best = cost
-            }
+        if (screen.isEmpty) return emptyList()
+        val visible = covers.values.filter { (_, rect) ->
+            rect.overlaps(screen) && rect.width > screen.width * .045f &&
+                rect.height > screen.height * .032f
         }
-        return chosen
+        val anchor = visible.minByOrNull { (_, rect) ->
+            abs(rect.top - (screen.top + screen.height * .085f))
+        }?.second ?: return emptyList()
+        return visible.filter { (_, rect) ->
+            abs(rect.top - anchor.top) < screen.height * .06f
+        }.sortedBy { it.second.center.x }.map { (url, rect) ->
+            val center = ((rect.center.x - screen.left) / screen.width).coerceIn(0f, 1f)
+            url to ((center * 32f + .5f).toInt() / 32f)
+        }.distinctBy { it.second }.take(8)
     }
 }
 
@@ -66,13 +69,12 @@ internal fun Modifier.homeCover(url: String?): Modifier {
 
 @Composable
 private fun HomeWash(lights: HomeLights, modifier: Modifier, fallback: String?) {
-    var cover by remember { mutableStateOf<String?>(null) }
+    var row by remember(lights) { mutableStateOf(emptyList<Pair<String, Float>>()) }
     LaunchedEffect(lights) {
-        snapshotFlow { lights.nearest(.34f, .14f) }
-            .collectLatest { url ->
-                delay(100)
-                cover = url
-            }
+        snapshotFlow { lights.row() }.collectLatest { next ->
+            delay(if (next.isEmpty()) 180L else 65L)
+            row = next
+        }
     }
     val base = MaterialTheme.colorScheme.background
     val dark = base.luminance() < .5f
@@ -86,32 +88,55 @@ private fun HomeWash(lights: HomeLights, modifier: Modifier, fallback: String?) 
             "ambient:rose" -> Color(0xFFDE456A)
             else -> lerp(palette.wash, palette.accent, .72f)
         }
-        return animateColorAsState(lerp(base, color, if (dark) .54f else .34f),
-            tween(if (reduce) 0 else 320), label = "Home artwork wash").value
+        return lerp(base, color, if (dark) .54f else .34f)
     }
-    val top = tint(cover ?: fallback)
-    Box(modifier.onGloballyPositioned { lights.viewport = it.boundsInRoot() }.headerTint(top, base))
+    val samples = row.ifEmpty { listOf((fallback ?: "") to .5f) }
+    val palette = mutableMapOf<String, Color>()
+    for ((url, _) in samples) {
+        if (url !in palette) palette[url] = key(url) { tint(url.ifBlank { null }) }
+    }
+    val points = samples.map { (url, x) -> x to palette.getValue(url) }
+    // Keep animation slots fixed even while the number of visible cards changes.
+    val bands = ArrayList<Color>(13)
+    for (i in 0..12) {
+        val x = i / 12f
+        val right = points.indexOfFirst { it.first >= x }
+        val target = when {
+            right < 0 -> points.last().second
+            right == 0 -> points.first().second
+            else -> {
+                val a = points[right - 1]
+                val b = points[right]
+                val f = (x - a.first) / (b.first - a.first)
+                lerp(a.second, b.second, f * f * (3f - 2f * f))
+            }
+        }
+        bands.add(animateColorAsState(target, tween(if (reduce) 0 else 290),
+            label = "Artwork band").value)
+    }
+    Box(modifier.onGloballyPositioned { lights.viewport = it.boundsInRoot() }.headerTint(bands, base))
 }
 
-private fun Modifier.headerTint(top: Color, base: Color) = drawWithCache {
-    // Full-width wash: the reference still has ~40% tint at 40% of
-    // the viewport and ~20% around 55%. Keep the lower controls clear.
+private fun Modifier.headerTint(bands: List<Color>, base: Color) = drawWithCache {
     val h = size.height.coerceAtLeast(1f)
-    val wash = Brush.verticalGradient(
-        0f to top,
-        .10f to lerp(base, top, .91f),
-        .20f to lerp(base, top, .75f),
-        .30f to lerp(base, top, .57f),
-        .40f to lerp(base, top, .41f),
-        .50f to lerp(base, top, .26f),
-        .55f to lerp(base, top, .19f),
-        .62f to lerp(base, top, .10f),
-        .69f to lerp(base, top, .045f),
+    val colors = Brush.horizontalGradient(bands)
+    val fade = Brush.verticalGradient(
+        0f to base.copy(alpha = 0f),
+        .10f to base.copy(alpha = .09f),
+        .20f to base.copy(alpha = .25f),
+        .30f to base.copy(alpha = .43f),
+        .40f to base.copy(alpha = .59f),
+        .50f to base.copy(alpha = .74f),
+        .55f to base.copy(alpha = .81f),
+        .62f to base.copy(alpha = .90f),
+        .69f to base.copy(alpha = .955f),
         .76f to base,
         endY = h,
     )
+    val area = Size(size.width, h * .76f)
     onDrawBehind {
-        drawRect(wash, size = androidx.compose.ui.geometry.Size(size.width, h * .76f))
+        drawRect(colors, size = area)
+        drawRect(fade, size = area)
     }
 }
 
@@ -130,5 +155,5 @@ fun AmbientPage(fallback: String?, content: @Composable () -> Unit) {
 @Composable
 fun Modifier.detailHeaderTint(base: Color, accent: Color): Modifier {
     val enabled by HomeAmbientPreference.enabled.collectAsStateWithLifecycle()
-    return if (enabled) headerTint(lerp(base, accent, .32f), base) else this
+    return if (enabled) headerTint(listOf(lerp(base, accent, .32f), lerp(base, accent, .32f)), base) else this
 }
