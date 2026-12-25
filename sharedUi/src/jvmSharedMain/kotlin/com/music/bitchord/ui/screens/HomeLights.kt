@@ -94,21 +94,24 @@ private fun HomeWash(lights: HomeLights, modifier: Modifier, fallback: String?) 
 }
 
 private fun Modifier.headerTint(top: Color, base: Color) = drawWithCache {
-    val depth = minOf(size.width * .58f, size.height * .34f).coerceAtLeast(1f)
-    val edge = Brush.verticalGradient(
-        0f to lerp(base, top, .68f), .54f to lerp(base, top, .26f), 1f to base,
-        endY = depth * .87f,
+    // Full-width wash: the reference still has ~40% tint at 40% of
+    // the viewport and ~20% around 55%. Keep the lower controls clear.
+    val h = size.height.coerceAtLeast(1f)
+    val wash = Brush.verticalGradient(
+        0f to top,
+        .10f to lerp(base, top, .91f),
+        .20f to lerp(base, top, .75f),
+        .30f to lerp(base, top, .57f),
+        .40f to lerp(base, top, .41f),
+        .50f to lerp(base, top, .26f),
+        .55f to lerp(base, top, .19f),
+        .62f to lerp(base, top, .10f),
+        .69f to lerp(base, top, .045f),
+        .76f to base,
+        endY = h,
     )
-    val glow = Brush.radialGradient(
-        0f to top, .4f to top.copy(alpha = .76f), .78f to top.copy(alpha = .19f),
-        1f to top.copy(alpha = 0f),
-        center = androidx.compose.ui.geometry.Offset(size.width * .5f, 0f),
-        radius = depth,
-    )
-    val area = androidx.compose.ui.geometry.Size(size.width, depth)
     onDrawBehind {
-        drawRect(edge, size = area)
-        drawRect(glow, size = area)
+        drawRect(wash, size = androidx.compose.ui.geometry.Size(size.width, h * .76f))
     }
 }
 
