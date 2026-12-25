@@ -1,7 +1,7 @@
-name: DLNA display clock tests
+name: BitChord autoplay versions test APK
 on:
   push:
-    branches: ['test/dlna-display-only']
+    branches: ['test/autoplay-versions-112']
 permissions:
   contents: read
 jobs:
@@ -26,17 +26,17 @@ jobs:
             mkdir -p ~/.android
             printf '%s' "$KEY" | base64 -d > ~/.android/debug.keystore
           fi
-          ./gradlew :app:assembleDevDebug :app:testDevDebugUnitTest --tests '*DlnaClockTest'
+          ./gradlew :app:assembleDevDebug :app:testDevDebugUnitTest --tests '*AutoplayVersionsTest' --tests '*QueueBuilderTest' --tests '*DlnaClockTest'
           mkdir release
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           for arch in universal; do
             apk="app/build/outputs/apk/dev/debug/app-dev-$arch-debug.apk"
             "$signer" verify "$apk"
-            cp "$apk" "release/BitChord-v1.12-dlna-clock-test-$arch.apk"
+            cp "$apk" "release/BitChord-v1.12-DLNA-AutoplayVersions-$arch.apk"
           done
           cd release
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: dlna-clock-test
+          name: DLNA-AutoplayVersions
           path: release/
