@@ -1,42 +1,31 @@
-name: Home artwork ambient gradient test
+name: Publish verified BitChord 1.12 DLNA test build
 on:
   push:
-    branches: ['test/home-ambient-112']
+    branches: ['release/v1.12-dlna.3']
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  build:
+  publish:
     if: github.repository == 'wjd557-arch/BitChord-DLNA'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Check installed platforms
-        run: ls "$ANDROID_HOME/platforms"
-      - name: Build and verify phone APKs
-        env:
-          KEY: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
-        run: |
-          set -eu
-          if [ -n "$KEY" ]; then
-            mkdir -p ~/.android
-            printf '%s' "$KEY" | base64 -d > ~/.android/debug.keystore
-          fi
-          ./gradlew :app:assembleDevDebug
-          mkdir release
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          for arch in universal; do
-            apk="app/build/outputs/apk/dev/debug/app-dev-$arch-debug.apk"
-            "$signer" verify "$apk"
-            cp "$apk" "release/BitChord-v1.12-dlna-ambient-test-$arch.apk"
-          done
-          cd release
-          sha256sum *.apk > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: dlna-ambient-test
-          path: release/
+          run-id: 51697926958
+          github-token: ${{ github.token }}
+          path: release
+      - name: Verify tested APK and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          mv BitChord-v1.12-dlna-ambient-test-universal.apk BitChord-v1.12-dlna.3-universal.apk
+          echo '1f59366197d1195fd9e550e74674bde8e64ae0b0a650edc00417a4ea4a897b45  BitChord-v1.12-dlna.3-universal.apk' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create v1.12-dlna.3 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title 'BitChord 1.12 – DLNA & Sonos Support (Unofficial Build 3)' \
+            --notes 'New: artwork-based header gradients. Colors blend across the screen as you scroll. Toggle under Settings → Appearance → Header gradient. Includes the previous DLNA and Sonos playback improvements. Universal APK verified against tested build 4a6b8c8. Google Drive sync remains unavailable. Based on TeamBitChord/BitChord and the original DLNA work by datingesp-hash in TeamBitChord/BitChord#1606.' *.apk SHA256SUMS.txt
