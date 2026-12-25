@@ -45,4 +45,18 @@ class AutoplayVersionsTest {
         assertEquals(listOf(before, first, after), groupTopPickVersions(station, true))
         assertEquals(station, groupTopPickVersions(station, false))
     }
+
+    @Test
+    fun topPicksKeepsOneSingleEditAndPrefersAudioToArtistPrefixedVideo() {
+        val single = song("This Side Of Sunshine (Single Edit)", "Butcher Brown")
+        val alternate = single.copy(videoId = "alternate", thumbnailUrl = "other")
+        val track = song("End of Time", "Olive Jones")
+        val video = song("Olive Jones - End of Time (Official Music Video)", "Olive Jones")
+            .copy(isVideo = true)
+        for (pair in listOf(listOf(track, video), listOf(video, track))) {
+            val station = listOf(single, alternate) + pair
+            assertEquals(listOf(single, track), groupTopPickVersions(station, true))
+            assertEquals(station, groupTopPickVersions(station, false))
+        }
+    }
 }
