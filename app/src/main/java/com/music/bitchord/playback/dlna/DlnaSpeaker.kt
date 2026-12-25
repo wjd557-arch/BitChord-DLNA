@@ -73,6 +73,16 @@ internal class DlnaSpeaker(
     private var statusPositionMs = 0L
     private var statusDurationMs = 0L
     private var statusAt = 0L
+
+    // Display-only data. Transport, queue transitions and seeking use the original clock.
+    private val displayClock = DlnaClock()
+    private val fileLengths = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var lastLength = 0L
+    fun displayPosition(): Long = if (loading) requestedPositionMs
+        else displayClock.position(SystemClock.elapsedRealtime())
+    fun displayDuration(hint: Long): Long = displayClock.duration(
+        lastLength, currentUrl?.let { fileLengths[it] } ?: 0L, currentDurationMs, hint,
+    )
     private var volume = 0
 
     // What the phone asked for.
@@ -193,6 +203,9 @@ internal class DlnaSpeaker(
     private fun resetRendererState() {
         transportState = ""
         statusPositionMs = 0L
+        fileLengths.clear()
+        lastLength = 0L
+        displayClock.reset(0L, SystemClock.elapsedRealtime())
         statusDurationMs = 0L
         loading = false
         finished = false
@@ -225,6 +238,7 @@ internal class DlnaSpeaker(
             changed()
             return
         }
+        if (transportState == PAUSED) displayClock.update(SystemClock.elapsedRealtime(), true, null)
         if (transportState == PAUSED) transportState = PLAYING
         send("Play", listOf("Speed" to "1"))
         // tell the session now (as CastPlayback does): otherwise the controller's masked state is
@@ -236,6 +250,7 @@ internal class DlnaSpeaker(
     override fun pause() {
         if (!active) return
         wantsPlay = false
+        displayClock.update(SystemClock.elapsedRealtime(), false, null)
         if (transportState == PLAYING) transportState = PAUSED
         send("Pause")
         sink?.onRemotePlaybackChanged()
@@ -246,6 +261,7 @@ internal class DlnaSpeaker(
         if (!active) return
         requestedPositionMs = positionMs.coerceAtLeast(0L)
         requestedAt = SystemClock.elapsedRealtime()
+        displayClock.seek(requestedPositionMs, requestedAt, isPlaying)
         send("Seek", listOf("Unit" to "REL_TIME", "Target" to Upnp.formatTime(requestedPositionMs)))
         sink?.onRemotePlaybackChanged()
         changed()
@@ -436,7 +452,7 @@ internal class DlnaSpeaker(
     }
 
     private fun publishFlac(server: SonosRelay, target: DlnaDevice, tmp: java.io.File, total: Long): CastStream {
-        java.io.DataInputStream(tmp.inputStream()).use { input ->
+        val length = java.io.DataInputStream(tmp.inputStream()).use { input ->
             check(input.readInt() == 0x664c6143)
             input.skipBytes(14)
             val header = input.readInt()
@@ -445,8 +461,11 @@ internal class DlnaSpeaker(
             val bits = ((header ushr 4) and 31) + 1
             require(hz in 8000..48000 && channels <= 2 && bits in 16..24)
             Log.i(TAG, "DLNA FLAC $hz Hz $bits bit")
+            if (tmp.length() >= 26) DlnaClock.flacDuration(header, input.readInt()) else 0L
         }
-        return CastStream(server.publish(target.avTransportUrl, tmp, total), "audio/flac")
+        val stream = CastStream(server.publish(target.avTransportUrl, tmp, total), "audio/flac")
+        if (length > 0) fileLengths[stream.url] = length
+        return stream
     }
 
     private suspend fun forSpeaker(target: DlnaDevice, item: MediaItem, ahead: Boolean = false): CastStream? {
@@ -535,6 +554,8 @@ internal class DlnaSpeaker(
         nextId = null
         nextUrl = null
         statusPositionMs = positionMs
+        lastLength = 0L
+        displayClock.reset(positionMs, SystemClock.elapsedRealtime())
         statusDurationMs = 0L
         sink?.onRemotePlaybackChanged()
         changed()
@@ -558,6 +579,7 @@ internal class DlnaSpeaker(
                 return@launch
             }
             currentUrl = stream.url
+            fileLengths.keys.filter { it != stream.url }.forEach { fileLengths.remove(it) }
             // Whatever the listener wants by now: play() or pause() may have come in while resolving.
             val playNow = wantsPlay
             val result = withContext(Dispatchers.IO) {
@@ -708,6 +730,8 @@ internal class DlnaSpeaker(
             prepared = null
             currentId = nextId
             currentUrl = nextUrl
+            lastLength = 0L
+            displayClock.reset(0L, statusAt)
             currentDurationMs = 0L
             nextId = null
             nextUrl = null
@@ -737,6 +761,8 @@ internal class DlnaSpeaker(
                 stop(resumeHere = false)
                 return
             }
+            if (statusDurationMs > 0L) lastLength = statusDurationMs
+            displayClock.update(statusAt, state == PLAYING, statusPositionMs)
             when (state) {
                 PLAYING -> {
                     wantsPlay = true

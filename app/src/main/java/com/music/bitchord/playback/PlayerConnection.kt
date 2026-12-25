@@ -492,11 +492,16 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             val playing = player.isPlaying
             val index = player.currentMediaItemIndex
             val (queueRepeat, queuePending) = queuePresentation(index)
-            position.report(player.currentPosition.coerceAtLeast(0L), isPlaying = playing)
+            val dlna = com.music.bitchord.playback.dlna.DlnaOutput.speaker?.takeIf { it.active }
+            val length = dlna?.displayDuration(
+                TrackMatcher.secondsOf(item?.toSong()?.durationText)?.toLong()?.times(1000L) ?: 0L
+            )?.takeIf { it > 0L } ?: player.duration.coerceAtLeast(0L)
+            val elapsed = dlna?.displayPosition() ?: player.currentPosition
+            position.report(elapsed.coerceAtLeast(0L).let { if (dlna != null && length > 0) it.coerceAtMost(length) else it }, isPlaying = playing)
             state = state.copy(
                 song = item?.toSong(),
                 isPlaying = playing,
-                durationMs = player.duration.coerceAtLeast(0L),
+                durationMs = length,
                 error = error,
                 isLoading = player.playbackState == Player.STATE_BUFFERING,
                 repeatMode = player.repeatMode,
@@ -599,9 +604,13 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
         while (controller != null && state.isPlaying && foreground) {
             // The service's own reading when it runs here: in a car the session shows controllers
             // a steadied position, and this estimate drifted from the song with it.
-            val live = StableSessionPlayer.running?.currentPosition ?: controller.currentPosition
-            position.report(live.coerceAtLeast(0L), isPlaying = controller.isPlaying)
-            val duration = controller.duration.coerceAtLeast(0L)
+            val dlna = com.music.bitchord.playback.dlna.DlnaOutput.speaker?.takeIf { it.active }
+            val live = dlna?.displayPosition() ?: StableSessionPlayer.running?.currentPosition ?: controller.currentPosition
+            val duration = dlna?.displayDuration(
+                TrackMatcher.secondsOf(state.song?.durationText)?.toLong()?.times(1000L) ?: 0L
+            )?.takeIf { it > 0L } ?: controller.duration.coerceAtLeast(0L)
+            val shown = if (dlna != null && duration > 0L) live.coerceAtMost(duration) else live
+            position.report(shown.coerceAtLeast(0L), isPlaying = controller.isPlaying)
             if (duration != state.durationMs) state = state.copy(durationMs = duration)
             delay(500)
         }
