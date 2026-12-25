@@ -238,6 +238,7 @@ import com.music.bitchord.playback.clearUserQueueWithUndo
 import com.music.bitchord.playback.undoQueueEdit
 import com.music.bitchord.playback.fromAutoplay
 import com.music.bitchord.playback.hasYouTubeOriginal
+import com.music.bitchord.playback.groupTopPickVersions
 import com.music.bitchord.playback.loadAutoplayTracks
 import com.music.bitchord.playback.playSongs
 import com.music.bitchord.playback.BoundedQueuePlanner
@@ -1866,7 +1867,7 @@ private fun BitChordApp(
                     return@launch
                 }
                 val sourceId = pick.watch?.playlistId ?: pick.mood?.name
-                val station = songs.map {
+                val station = groupTopPickVersions(songs, AppSettings.groupSongVersions.value).map {
                     it.copy(
                         radioName = label,
                         playbackSource = label,

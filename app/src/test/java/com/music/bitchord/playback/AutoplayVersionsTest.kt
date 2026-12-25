@@ -34,4 +34,15 @@ class AutoplayVersionsTest {
         val first = song("곡명 (공연)")
         assertEquals(listOf(first), groupAutoplayVersions(emptyList(), listOf(first, song("곡명 — 다른 버전"))))
     }
+
+    @Test
+    fun topPicksGroupsDifferentUploadsOnlyWhenEnabled() {
+        val first = song("Tangerine", "Greg Shilling").copy(videoId = "album", thumbnailUrl = "blue")
+        val second = first.copy(videoId = "single", thumbnailUrl = "black")
+        val before = song("Cinnamon Curls", "Tom Misch")
+        val after = song("three a.m.", "53 Thieves")
+        val station = listOf(before, first, second, after)
+        assertEquals(listOf(before, first, after), groupTopPickVersions(station, true))
+        assertEquals(station, groupTopPickVersions(station, false))
+    }
 }

@@ -53,3 +53,7 @@ internal fun groupAutoplayVersions(existing: List<Song>, candidates: List<Song>)
     }
     return result
 }
+
+/** Top Picks supplies a complete initial station before AutoPlay starts extending it. */
+internal fun groupTopPickVersions(songs: List<Song>, enabled: Boolean): List<Song> =
+    if (enabled) groupAutoplayVersions(emptyList(), songs) else songs

@@ -1,7 +1,7 @@
-name: BitChord autoplay versions test APK
+name: BitChord Top Picks test APK
 on:
   push:
-    branches: ['test/autoplay-versions-112']
+    branches: ['test/top-picks-versions-112']
 permissions:
   contents: read
 jobs:
@@ -32,11 +32,11 @@ jobs:
           for arch in universal; do
             apk="app/build/outputs/apk/dev/debug/app-dev-$arch-debug.apk"
             "$signer" verify "$apk"
-            cp "$apk" "release/BitChord-v1.12-DLNA-AutoplayVersions-$arch.apk"
+            cp "$apk" "release/BitChord-v1.12-DLNA-TopPicks-$arch.apk"
           done
           cd release
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: DLNA-AutoplayVersions
-          path: release/
+          name: DLNA-TopPicks
+          path: release/*.apk
