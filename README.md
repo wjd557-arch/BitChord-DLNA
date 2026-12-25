@@ -1,20 +1,18 @@
-# BitChord-DLNA
+# BitChord DLNA+
 
-An unofficial fork of BitChord with experimental
-DLNA/UPnP casting support.
+An unofficial [BitChord](https://github.com/TeamBitChord/BitChord) fork focused on DLNA/UPnP streaming, with additional playback improvements, dynamic artwork gradients, and customization options.
 
-Originally modified for personal use with Sonos speakers.
+**[Download BitChord DLNA+ for Android](https://github.com/wjd557-arch/BitChord-DLNA/releases)** · [Build 4 source](https://github.com/wjd557-arch/BitChord-DLNA/tree/v1.12-dlna.4)
 
-### Tested Devices
-- Sonos Era 300 — Working
-- Sonos Beam 1 Gen - Working
+### What’s in Build 4
 
-### Known Issues
-- FiiO SR11 — Volume control works, but playback fails.
-- Compatibility with other DLNA devices is unverified.
+- **DLNA/UPnP casting** — Pick a network speaker or streamer from the Cast menu. Playback has been tested on Sonos Era 300, Sonos Beam (Gen 1), and FiiO SR11. Other devices may vary.
+- **Artwork gradients** — Colors from visible covers blend into the top of the screen as you scroll. Toggle **Header gradient** in Appearance.
+- **Playback** — Improved playback time display when casting. Enable **Group song versions** to reduce alternate takes in AutoPlay and radio. This option is off by default.
 
-This fork is provided as-is.
-Further updates are not guaranteed.
+Google Drive sync is unavailable in this unofficial build. The app appears as **BitChord** on your device.
+
+The original project README follows. Its download links point to upstream builds.
 
 ---
 
