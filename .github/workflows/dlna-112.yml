@@ -1,7 +1,7 @@
 name: Align release notes with earlier DLNA builds
 on:
   push:
-    branches: ['docs/dlna5-columns']
+    branches: ['docs/dlna-plus-build-titles']
 permissions:
   contents: write
 jobs:
@@ -15,55 +15,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -eu
-          gh release list --limit 12 --json tagName,name > titles
-          cat titles
-          gh release view v1.12-dlna.5 --json body --jq .body > before
-          python3 - <<'PY'
-          from pathlib import Path
-          import json,re
-          titles={r['tagName']:r['name'] for r in json.load(open('titles'))}
-          prev=titles['v1.12-dlna.4']
-          older=titles['v1.12-dlna.3']
-          name=re.sub(r'(?<!\d)4(?!\d)', '5', prev)
-          if name!=prev and re.sub(r'(?<!\d)4(?!\d)', '3', prev)==older:
-              Path('name').write_text(name)
-          old=Path('before').read_text()
-          assert '**Installation:**' in old
-          table="""Android community build based on BitChord 1.12.
-
-          <table>
-          <tr>
-          <td width="50%" valign="top">
-          <h3>Features</h3>
-          <ul>
-          <li><b>DLNA/UPnP casting</b> — Play music on network speakers and streamers.</li>
-          <li><b>Lossless playback</b> — Stream lossless audio to compatible devices.</li>
-          <li><b>Artwork gradients</b> — Blend cover colors into the header.</li>
-          <li><b>AutoPlay</b> — Group duplicate tracks in upcoming suggestions.</li>
-          </ul>
-          </td>
-          <td width="50%" valign="top">
-          <h3>New</h3>
-          <ul>
-          <li><b>Artist essentials</b> — Explore top songs from up to 15 artists.</li>
-          <li><b>Artist radio</b> — Discover up to four personalized stations.</li>
-          <li><b>Related releases</b> — Browse music by similar artists.</li>
-          <li><b>Search order</b> — Drag sections to reorder results.</li>
-          <li><b>Live filter</b> — Skip live recordings in recommendations.</li>
-          <li><b>Duplicate filtering</b> — Group versions in Top Picks and radio.</li>
-          <li><b>Multilingual matching</b> — Recognize translated credits using artist and album IDs.</li>
-          </ul>
-          </td>
-          </tr>
-          </table>
-
-          """
-          Path('after').write_text(table+old[old.index('**Installation:**'):])
-          PY
-          if test -f name; then
-            gh release edit v1.12-dlna.5 --title "$(cat name)" --notes-file after
-          else
-            gh release edit v1.12-dlna.5 --notes-file after
-          fi
-          gh release view v1.12-dlna.5 --json name,body > result
-          python3 -c "import json; r=json.load(open('result')); print('VERIFIED',r['name']); assert r['body'].strip()==open('after').read().strip()"
+          for n in 4 5; do
+            tag="v1.12-dlna.$n"
+            title="BitChord 1.12 – DLNA+ (Unofficial Build $n)"
+            gh release edit "$tag" --title "$title"
+            actual=$(gh release view "$tag" --json name --jq .name)
+            test "$actual" = "$title"
+            echo "VERIFIED $actual"
+          done
