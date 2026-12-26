@@ -81,4 +81,17 @@ class AutoplayVersionsTest {
         val unrelated = song("Tidal Wave", "Another Band")
         assertEquals(listOf(unrelated), groupAutoplayVersions(listOf(pairs[2].first), listOf(unrelated)))
     }
+
+    @Test
+    fun filtersStandalonePerformancesIndependentlyOfGrouping() {
+        val keep = listOf(song("Live and Let Die"), song("Alive"), song("Live Forever"), song("Tidal Wave"))
+        val live = listOf(song("Portrait of Tracy (Live From Malibu)"),
+            song("Love Is the Message (Live at Abbey Road Studios) (feat. X)"),
+            song("Tidal Wave - LIVE"), song("노래 [라이브]"), song("Another Live in Paris"))
+        for (group in listOf(true, false)) {
+            assertEquals(keep, groupTopPickVersions(keep + live, group, true))
+            assertEquals(emptyList<Song>(), filterStationSongs(emptyList(), live, group, true))
+        }
+        assertEquals(live, groupTopPickVersions(live, false, false))
+    }
 }

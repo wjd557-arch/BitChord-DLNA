@@ -58,6 +58,20 @@ internal fun groupAutoplayVersions(existing: List<Song>, candidates: List<Song>)
     return result
 }
 
-/** Top Picks supplies a complete initial station before AutoPlay starts extending it. */
-internal fun groupTopPickVersions(songs: List<Song>, enabled: Boolean): List<Song> =
-    if (enabled) groupAutoplayVersions(emptyList(), songs) else songs
+// Match performance labels, not words like "Alive" or titles like "Live and Let Die".
+private val liveLabel = Regex(
+    """(?:[(\[【（][^)\]】）]*|[–—|:]\s*|\s+-\s*)(?:\blive\b|라이브)(?!\s+and\s+let\b)""" +
+        """|\s+live\s+(?:from|at|in|on)\s+\S+|\s+(?:live|라이브)\s*$""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun filterStationSongs(
+    existing: List<Song>, songs: List<Song>, group: Boolean, excludeLive: Boolean,
+): List<Song> {
+    val eligible = if (excludeLive) songs.filterNot { liveLabel.containsMatchIn(it.title) } else songs
+    return if (group) groupAutoplayVersions(existing, eligible) else eligible
+}
+
+internal fun groupTopPickVersions(
+    songs: List<Song>, enabled: Boolean, excludeLive: Boolean = false,
+): List<Song> = filterStationSongs(emptyList(), songs, enabled, excludeLive)

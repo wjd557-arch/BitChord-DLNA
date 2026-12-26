@@ -328,6 +328,7 @@ fun SettingsScreen(
     val showQueueHistory by AppSettings.showQueueHistory.collectAsStateWithLifecycle()
     val swipeToPlayNext by AppSettings.swipeToPlayNext.collectAsStateWithLifecycle()
     val groupSongVersions by AppSettings.groupSongVersions.collectAsStateWithLifecycle()
+    val excludeLiveVersions by AppSettings.excludeLiveVersions.collectAsStateWithLifecycle()
     val dontRepeatSuggestions by AppSettings.dontRepeatSuggestions.collectAsStateWithLifecycle()
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
     val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
@@ -2157,6 +2158,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setGroupSongVersions(!groupSongVersions) },
+                )
+            }
+            val excludeLiveVersionsTitle = stringResource(R.string.exclude_live_versions)
+            row(excludeLiveVersionsTitle, "radio", "autoplay", "live", "라이브") {
+                SettingsRow(
+                    icon = SfIcons.History,
+                    title = excludeLiveVersionsTitle,
+                    subtitle = stringResource(R.string.exclude_live_versions_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = excludeLiveVersions,
+                            onCheckedChange = AppSettings::setExcludeLiveVersions,
+                        )
+                    },
+                    onClick = { AppSettings.setExcludeLiveVersions(!excludeLiveVersions) },
                 )
             }
             val stopMusicOnCloseTitle = stringResource(R.string.stop_music_on_close)

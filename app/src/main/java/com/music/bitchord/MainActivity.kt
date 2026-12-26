@@ -1859,15 +1859,18 @@ private fun BitChordApp(
         } else if (controller != null && !refusedByHost()) {
             val request = ++playRequestGeneration
             scope.launch {
-                val songs = TopPicks.queue(pick).getOrNull().orEmpty()
+                val rawSongs = TopPicks.queue(pick).getOrNull().orEmpty()
                 if (request != playRequestGeneration) return@launch
+                val songs = groupTopPickVersions(
+                    rawSongs, AppSettings.groupSongVersions.value, AppSettings.excludeLiveVersions.value,
+                )
                 val activeController = controller ?: return@launch
                 if (songs.isEmpty()) {
                     Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
                     return@launch
                 }
                 val sourceId = pick.watch?.playlistId ?: pick.mood?.name
-                val station = groupTopPickVersions(songs, AppSettings.groupSongVersions.value).map {
+                val station = songs.map {
                     it.copy(
                         radioName = label,
                         playbackSource = label,
