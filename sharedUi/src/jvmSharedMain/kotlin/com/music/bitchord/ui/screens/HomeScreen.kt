@@ -175,6 +175,7 @@ fun HomeScreen(
      * drawn by a caller that can act on it, i.e. passes [onTopPickClick].
      */
     topPicks: List<TopPick>? = null,
+    artistRows: (@Composable () -> Unit)? = null,
     topPicksLoading: Boolean = false,
     /** The signed-in account's name, for the personal station's "Name's Station". */
     listenerName: String? = null,
@@ -323,6 +324,7 @@ fun HomeScreen(
                     // rows step aside, and the listener's Home order is not
                     // imposed on shelves it was never arranged for.
                     homeRows(
+                        artistRows = artistRows,
                         shelves = state.data,
                         layout = if (chipFeed) HomeLayout.Default else homeLayout,
                         topPicks = topPicks,
@@ -444,6 +446,7 @@ private const val CHIP_FILL_ALPHA = 0.1f
  * appears without the listener having to opt in.
  */
 private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
+    artistRows: (@Composable () -> Unit)?,
     shelves: List<HomeShelf>,
     layout: HomeLayout,
     topPicks: List<TopPick>?,
@@ -495,6 +498,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
                         onClick = onTopPickClick!!,
                         onLongPress = onTopPickLongPress,
                     )
+                    artistRows?.invoke()
                 }
                 topPicks == null && topPicksLoading -> topPicksSkeleton()
             }

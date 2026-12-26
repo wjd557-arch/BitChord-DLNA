@@ -920,6 +920,7 @@ private fun BitChordApp(
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val searchSectionOrder by AppSettings.searchSectionOrder.collectAsStateWithLifecycle()
     val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
@@ -1847,7 +1848,7 @@ private fun BitChordApp(
      * current queue playing. It then replaces the queue the way [startRadio]
      * does, and AutoPlay carries it on past its last track.
      */
-    val openTopPick: (TopPick, String) -> Unit = { pick, label ->
+    val playPick: (TopPick, String, List<Song>?) -> Unit = { pick, label, preset ->
         val browseId = pick.browseId
         if (pick.kind == TopPickKind.LATEST_RELEASE && browseId != null) {
             viewModel.openDetail(
@@ -1859,7 +1860,7 @@ private fun BitChordApp(
         } else if (controller != null && !refusedByHost()) {
             val request = ++playRequestGeneration
             scope.launch {
-                val rawSongs = TopPicks.queue(pick).getOrNull().orEmpty()
+                val rawSongs = preset ?: TopPicks.queue(pick).getOrNull().orEmpty()
                 if (request != playRequestGeneration) return@launch
                 val songs = groupTopPickVersions(
                     rawSongs, AppSettings.groupSongVersions.value, AppSettings.excludeLiveVersions.value,
@@ -1885,6 +1886,7 @@ private fun BitChordApp(
             }
         }
     }
+    val openTopPick: (TopPick, String) -> Unit = { pick, label -> playPick(pick, label, null) }
     /**
      * A Find Your Mood tile, on Home or on its Show all grid: that mood's
      * station, steered by the same scene words the Mood for You card was
@@ -3752,6 +3754,9 @@ private fun BitChordApp(
                                     },
                                     recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
                                     topPicks = topPicks,
+                                    artistRows = {
+                                        com.music.bitchord.ui.screens.ArtistDiscovery(topPicks.orEmpty(), playPick)
+                                    },
                                     topPicksLoading = topPicksLoading,
                                     listenerName = account?.name,
                                     // Neither shelf is drawn without its callback.
@@ -3821,6 +3826,7 @@ private fun BitChordApp(
                                     contentPadding = listPadding,
                                 )
                                 TAB_SEARCH -> SearchScreen(
+                                    sectionOrder = searchSectionOrder,
                                     query = query,
                                     onQueryChange = viewModel::onQueryChange,
                                     filter = filter,
