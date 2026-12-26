@@ -1,37 +1,35 @@
-name: Publish tested Discovery V2
+name: Format DLNA.5 release notes
 on:
   push:
-    branches: ['release/v1.12-dlna.5']
+    branches: ['docs/release-dlna5-table']
 permissions:
-  actions: read
   contents: write
 jobs:
-  publish:
+  notes:
     if: github.repository == 'wjd557-arch/BitChord-DLNA'
     runs-on: ubuntu-latest
     steps:
-      - name: Verify tested build and publish fork prerelease
+      - name: Update only the feature summary
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          test "$(gh api repos/$GH_REPO/actions/runs/51876571471 --jq .head_sha)" = '306fa7f49498066608be5c669a95ceb5c5204732'
-          gh run download 51876571471 -n DLNA-DiscoveryV2
-          apk=BitChord-v1.12-DLNA-DiscoveryV2-universal.apk
-          echo "fbd3fbdb39db8a6d74891fcb849c3923fc53474edf65e702a21b5b9df020f658  $apk" | sha256sum -c -
-          cat > notes.md <<'EOF'
-          Android community build based on BitChord 1.12 with DLNA/UPnP and optional artwork gradients.
+          gh release view v1.12-dlna.5 --json body --jq .body > before
+          python3 - <<'PY'
+          from pathlib import Path
+          old = Path('before').read_text()
+          assert old.startswith('Android community build based on BitChord 1.12') and '**Installation:**' in old
+          table = """Android community build based on BitChord 1.12.
 
-          - Discover up to 15 artists and four related radio and release rows based on listening history.
-          - Drag search sections into your preferred order in Settings → Content preferences → Search result order.
-          - Group song versions across languages using artist and release IDs and optionally skip live tracks in recommendations.
+          | Category | Features |
+          | --- | --- |
+          | **Included from earlier releases** | DLNA/UPnP casting with lossless playback on compatible devices, optional artwork-based header gradients, and grouping of duplicate songs in AutoPlay. |
+          | **New and improved in DLNA.5** | **Artist discovery** — Explore up to 15 artists and four related radio and release rows.<br>**Search** — Drag sections to reorder results in Settings → Content preferences → Search result order.<br>**Recommendations** — Match localized artist names using artist and album IDs, group duplicates in Top Picks and radio, and optionally exclude live tracks. |
 
-          **Installation:** This universal test APK uses a different signing certificate from the previous ArtistDiscovery and LiveFilter builds. Back up your data before uninstalling any incompatible build. If you already use Discovery V2, no reinstall is needed.
-
-          [Build and targeted tests](https://github.com/wjd557-arch/BitChord-DLNA/actions/runs/51876571471)
-
-          SHA-256 `fbd3fbdb39db8a6d74891fcb849c3923fc53474edf65e702a21b5b9df020f658`
-          EOF
-          gh release create v1.12-dlna.5 "$apk" --prerelease --target 306fa7f49498066608be5c669a95ceb5c5204732 --title "BitChord v1.12 DLNA.5 — Artist Discovery & Search" --notes-file notes.md
-          gh release view v1.12-dlna.5 --json url,assets,isPrerelease --jq '[.url,.isPrerelease,.assets[].name]'
+          """
+          Path('after').write_text(table + old[old.index('**Installation:**'):])
+          PY
+          gh release edit v1.12-dlna.5 --notes-file after
+          gh release view v1.12-dlna.5 --json body --jq .body > result
+          python3 -c "from pathlib import Path as P; assert P('result').read_text().strip()==P('after').read_text().strip()"
