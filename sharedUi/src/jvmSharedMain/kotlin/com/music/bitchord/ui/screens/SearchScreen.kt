@@ -330,22 +330,6 @@ fun SearchScreen(
                             else -> null
                         } }
                     val isCurrentRow = playingRowMatcher(tracks, currentSong)
-                    val topResult = results.data.filterIsInstance<SearchResult.TopTrack>().firstOrNull()
-                    if (filter == SearchFilter.ALL && topResult != null) {
-                        item(key = "search:top-result:${topResult.song.videoId}") {
-                            SwipeToQueueBox(
-                                onSwipeToQueue = { onSongSwipe(topResult.song) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                TopResultCard(
-                                    song = topResult.song,
-                                    onPlay = { onTopResultPlay(topResult.song) },
-                                    onPlaylist = { onTopResultPlaylist(topResult.song) },
-                                    onLongPress = { onSongLongPress(topResult.song) },
-                                )
-                            }
-                        }
-                    }
                     searchSections(results.data, filter).forEach { section ->
                         section.title?.let { title ->
                             item(key = "search-section:$title") {
@@ -373,7 +357,17 @@ fun SearchScreen(
                             },
                         ) { index, row ->
                             when (row) {
-                                is SearchResult.TopTrack -> Unit
+                                is SearchResult.TopTrack -> if (filter == SearchFilter.ALL) SwipeToQueueBox(
+                                    onSwipeToQueue = { onSongSwipe(row.song) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    TopResultCard(
+                                        song = row.song,
+                                        onPlay = { onTopResultPlay(row.song) },
+                                        onPlaylist = { onTopResultPlaylist(row.song) },
+                                        onLongPress = { onSongLongPress(row.song) },
+                                    )
+                                }
                                 is SearchResult.Track -> SongRow(
                                     song = row.song,
                                     onClick = {
@@ -419,9 +413,10 @@ private data class SearchSection(val title: String?, val rows: List<SearchResult
 private fun searchSections(rows: List<SearchResult>, filter: SearchFilter): List<SearchSection> {
     if (filter != SearchFilter.ALL) return listOf(SearchSection(null, rows))
     return listOf(
-        SearchSection("Songs", rows.filterIsInstance<SearchResult.Track>()),
         SearchSection("Artists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
         SearchSection("Albums", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
+        SearchSection(null, rows.filterIsInstance<SearchResult.TopTrack>().take(1)),
+        SearchSection("Songs", rows.filterIsInstance<SearchResult.Track>()),
         SearchSection("Playlists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
         SearchSection("More", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
     ).filter { it.rows.isNotEmpty() }
