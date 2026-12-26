@@ -1,7 +1,7 @@
 name: BitChord Artist discovery test APK
 on:
   push:
-    branches: ['test/artist-discovery-search-112']
+    branches: ['test/discovery-localized-112']
 permissions:
   contents: read
 jobs:
@@ -32,11 +32,11 @@ jobs:
           for arch in universal; do
             apk="app/build/outputs/apk/dev/debug/app-dev-$arch-debug.apk"
             "$signer" verify "$apk"
-            cp "$apk" "release/BitChord-v1.12-DLNA-ArtistDiscovery-$arch.apk"
+            cp "$apk" "release/BitChord-v1.12-DLNA-DiscoveryV2-$arch.apk"
           done
           cd release
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: DLNA-ArtistDiscovery
+          name: DLNA-DiscoveryV2
           path: release/*.apk

@@ -490,7 +490,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
         .associateBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
     layout.arrange(natural).withSpeedDialLeading(speedDialKey, layout).forEach { section ->
         when (section.key) {
-            HomeLayout.TOP_PICKS -> when {
+            HomeLayout.TOP_PICKS -> {
+                when {
                 !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
                     TopPicksShelf(
                         picks = topPicks,
@@ -498,9 +499,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
                         onClick = onTopPickClick!!,
                         onLongPress = onTopPickLongPress,
                     )
-                    artistRows?.invoke()
                 }
                 topPicks == null && topPicksLoading -> topPicksSkeleton()
+                else -> Unit
+                }
+                if (artistRows != null) item(key = "artist-discovery") { artistRows() }
             }
             HomeLayout.FIND_YOUR_MOOD -> item(key = "find-your-mood") {
                 FindYourMoodShelf(onMoodClick!!, onMoodsShowAll, moodSeed)

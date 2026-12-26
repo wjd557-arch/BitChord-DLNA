@@ -3755,7 +3755,9 @@ private fun BitChordApp(
                                     recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
                                     topPicks = topPicks,
                                     artistRows = {
-                                        com.music.bitchord.ui.screens.ArtistDiscovery(topPicks.orEmpty(), playPick)
+                                        LaunchedEffect(activeAccountId, account) { viewModel.loadDiscovery() }
+                                        val discovery by viewModel.discovery.collectAsStateWithLifecycle()
+                                        com.music.bitchord.ui.screens.ArtistDiscovery(discovery, playPick)
                                     },
                                     topPicksLoading = topPicksLoading,
                                     listenerName = account?.name,
