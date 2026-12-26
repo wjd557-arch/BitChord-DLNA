@@ -1,7 +1,7 @@
 name: BitChord Top Picks test APK
 on:
   push:
-    branches: ['test/top-picks-versions-112']
+    branches: ['test/shared-credits-112']
 permissions:
   contents: read
 jobs:
@@ -32,11 +32,11 @@ jobs:
           for arch in universal; do
             apk="app/build/outputs/apk/dev/debug/app-dev-$arch-debug.apk"
             "$signer" verify "$apk"
-            cp "$apk" "release/BitChord-v1.12-DLNA-TopPicks-$arch.apk"
+            cp "$apk" "release/BitChord-v1.12-DLNA-SharedCredits-$arch.apk"
           done
           cd release
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: DLNA-TopPicks
+          name: DLNA-SharedCredits
           path: release/*.apk

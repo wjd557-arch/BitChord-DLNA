@@ -59,4 +59,26 @@ class AutoplayVersionsTest {
             assertEquals(station, groupTopPickVersions(station, false))
         }
     }
+
+    @Test
+    fun sharedCreditsAcrossLanguagesAndUploads() {
+        val title = "You're Not Saving Me (feat. Olympia Vitalis)"
+        val pairs = listOf(
+            song(title, "Jackson Homer, Bijoo 및 Triple H Horns") to
+                song(title, "Triple H Horns, Jackson Homer 및 Bijoo"),
+            song("Got To Be Good", "Gotts Street Park 및 Pip Millett") to
+                song("Got To Be Good", "핍 밀렛 및 Gotts Street Park"),
+            song("Tidal Wave", "Tom Misch 및 Yussef Dayes") to
+                song("Tidal Wave (Live From Malibu)", "Yussef Dayes"),
+            song("Not Strong Enough (feat. Brent Smith)", "Apocalyptica") to
+                song("Apocalyptica feat. Brent Smith - Not Strong Enough (Official Video)", "Apocalyptica").copy(isVideo = true),
+        )
+        for ((audio, alternate) in pairs) {
+            assertEquals(listOf(audio), groupTopPickVersions(listOf(audio, alternate), true))
+            assertEquals(emptyList<Song>(), groupAutoplayVersions(listOf(audio), listOf(alternate)))
+            assertEquals(1, groupTopPickVersions(listOf(alternate, audio), true).size)
+        }
+        val unrelated = song("Tidal Wave", "Another Band")
+        assertEquals(listOf(unrelated), groupAutoplayVersions(listOf(pairs[2].first), listOf(unrelated)))
+    }
 }
