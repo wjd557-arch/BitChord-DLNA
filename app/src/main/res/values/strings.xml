@@ -1667,4 +1667,12 @@
     <string name="discovery_essentials">Top songs</string>
     <string name="discovery_related">More like %1$s</string>
     <string name="discovery_station">Artist radio</string>
+    <string name="rec_filter">Recommendation filter</string>
+    <string name="rec_prefer">Prefer official audio</string>
+    <string name="rec_strict">Official audio only</string>
+    <string name="rec_scope">Applies to Top Picks, artist recommendations, radio and AutoPlay.</string>
+    <string name="rec_off_hint">Keep the original recommendations.</string>
+    <string name="rec_group_hint">Keep one version of each matching song.</string>
+    <string name="rec_prefer_hint">Group duplicates and exclude videos. Keep unclassified tracks.</string>
+    <string name="rec_strict_hint">Only confirmed Art Tracks. Skip duplicates and tracks labeled live. Some stations may be empty.</string>
 </resources>

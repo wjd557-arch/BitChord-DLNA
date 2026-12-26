@@ -1633,4 +1633,12 @@
     <string name="discovery_essentials">대표곡 모음</string>
     <string name="discovery_related">%1$s와 비슷한 아티스트 찾기</string>
     <string name="discovery_station">아티스트 라디오</string>
+    <string name="rec_filter">추천 재생 필터</string>
+    <string name="rec_prefer">공식 음원 우선</string>
+    <string name="rec_strict">공식 음원만 재생</string>
+    <string name="rec_scope">회원님을 위한 추천, 아티스트 추천, 라디오, 자동재생에 적용됩니다.</string>
+    <string name="rec_off_hint">기본 추천 목록을 그대로 사용합니다.</string>
+    <string name="rec_group_hint">같은 곡의 여러 버전 중 하나만 남깁니다.</string>
+    <string name="rec_prefer_hint">중복곡과 영상을 제외하고 분류 정보가 없는 곡은 남깁니다.</string>
+    <string name="rec_strict_hint">공식 음원으로 확인된 곡만 남기고 중복곡과 라이브 표시가 있는 곡을 제외합니다. 추천 목록이 비어 있을 수 있습니다.</string>
 </resources>
