@@ -1,42 +1,49 @@
-name: BitChord Artist discovery test APK
+name: Add local backup instructions to published releases
 on:
   push:
-    branches: ['test/discovery-localized-112']
+    branches: ['docs/local-backup-all-releases']
 permissions:
-  contents: read
+  contents: write
 jobs:
-  build:
+  notes:
     if: github.repository == 'wjd557-arch/BitChord-DLNA'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Check installed platforms
-        run: ls "$ANDROID_HOME/platforms"
-      - name: Build and verify phone APKs
+      - name: Add and verify installation notices
         env:
-          KEY: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -eu
-          if [ -n "$KEY" ]; then
-            mkdir -p ~/.android
-            printf '%s' "$KEY" | base64 -d > ~/.android/debug.keystore
-          fi
-          ./gradlew :app:assembleDevDebug :app:testDevDebugUnitTest --tests '*AutoplayVersionsTest' --tests '*QueueBuilderTest' --tests '*DlnaClockTest' --tests '*SearchSectionOrderTest'
-          mkdir release
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          for arch in universal; do
-            apk="app/build/outputs/apk/dev/debug/app-dev-$arch-debug.apk"
-            "$signer" verify "$apk"
-            cp "$apk" "release/BitChord-v1.12-DLNA-DiscoveryV2-$arch.apk"
-          done
-          cd release
-          sha256sum *.apk > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DLNA-DiscoveryV2
-          path: release/*.apk
+          python3 - <<'PY'
+          import subprocess,json
+          def gh(*args,data=None):
+              return subprocess.check_output(['gh','api',*args],input=data,text=True)
+          url='repos/{owner}/{repo}/releases'
+          notice="""> [!IMPORTANT]
+          > **Back up locally before updating**
+          >
+          > These builds may use different signing certificates. If Android cannot install the APK over your current version, you will need to uninstall the old app first. Uninstalling removes app data.
+          >
+          > 1. In your current BitChord app, open **Settings → Backup and Restore** and export a **local backup**.
+          > 2. Save the file outside the app, for example in **Downloads**. Verify that the file is there before uninstalling.
+          > 3. If an in-place update fails, uninstall the old app and install this APK.
+          > 4. Open **Backup and Restore** in the new installation and import the saved file.
+          >
+          > If you cannot create or locate the backup, keep the old app installed until you can."""
+          releases=[r for page in json.loads(gh(url+'?per_page=100','--paginate','--slurp')) for r in page if not r['draft']]
+          assert releases
+          for r in releases:
+              path=url+'/'+str(r['id'])
+              old=r['body'] or ''
+              if not old.startswith(notice):
+                  body=old.replace('**Installation:** This universal test APK uses a different signing certificate from the previous ArtistDiscovery and LiveFilter builds. Back up your data before uninstalling any incompatible build. If you already use Discovery V2, no reinstall is needed.', 'This APK has a different signature from ArtistDiscovery and LiveFilter. If you already use Discovery V2, no reinstall is needed.')
+                  new=notice+'\n\n'+body
+                  assert (json.loads(gh(path))['body'] or '')==old
+                  gh(path,'-X','PATCH','--input','-',data=json.dumps({'body':new}))
+              else: new=old
+              check=json.loads(gh(path))
+              assert check['body'].replace('\r\n','\n')==new.replace('\r\n','\n')
+              assert all(check[x]==r[x] for x in ['name','tag_name','prerelease','draft'])
+              print('VERIFIED',r['tag_name'])
+          PY
