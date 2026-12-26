@@ -1,7 +1,7 @@
 name: Format DLNA.5 release notes
 on:
   push:
-    branches: ['docs/release-dlna5-table']
+    branches: ['docs/dlna5-feature-rows']
 permissions:
   contents: write
 jobs:
@@ -22,10 +22,19 @@ jobs:
           assert old.startswith('Android community build based on BitChord 1.12') and '**Installation:**' in old
           table = """Android community build based on BitChord 1.12.
 
-          | Category | Features |
-          | --- | --- |
-          | **Included from earlier releases** | DLNA/UPnP casting with lossless playback on compatible devices, optional artwork-based header gradients, and grouping of duplicate songs in AutoPlay. |
-          | **New and improved in DLNA.5** | **Artist discovery** — Explore up to 15 artists and four related radio and release rows.<br>**Search** — Drag sections to reorder results in Settings → Content preferences → Search result order.<br>**Recommendations** — Match localized artist names using artist and album IDs, group duplicates in Top Picks and radio, and optionally exclude live tracks. |
+          | Status | Feature | What it does |
+          | --- | --- | --- |
+          | Existing | DLNA/UPnP casting | Play music on network speakers and streamers. |
+          | Existing | Lossless playback | Cast lossless audio to compatible devices. |
+          | Existing | Artwork gradients | Tint the header with colors from nearby artwork. |
+          | Existing | AutoPlay | Group duplicate songs in upcoming suggestions. |
+          | New | Artist essentials | Browse top songs from up to 15 artists. |
+          | New | Artist radio | Explore up to four stations based on your listening history. |
+          | New | Related releases | Find releases by similar artists beside each station. |
+          | New | Search result order | Drag sections into your preferred order in Content preferences. |
+          | New | Live recording filter | Skip live tracks in recommendations. |
+          | Improved | Duplicate filtering | Group song versions in Top Picks and radio, too. |
+          | Improved | Multilingual matching | Use artist and album IDs to match localized credits. |
 
           """
           Path('after').write_text(table + old[old.index('**Installation:**'):])
