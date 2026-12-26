@@ -1,42 +1,64 @@
-name: BitChord Recommendation filter test APK
+name: Publish tested recommendation filter build
 on:
   push:
-    branches: ['test/recommendation-filter-112']
+    branches: ['release/v1.12-dlna.6']
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  build:
+  publish:
     if: github.repository == 'wjd557-arch/BitChord-DLNA'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Check installed platforms
-        run: ls "$ANDROID_HOME/platforms"
-      - name: Build and verify phone APKs
+      - name: Verify and publish Build 6
         env:
-          KEY: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          set -eu
-          if [ -n "$KEY" ]; then
-            mkdir -p ~/.android
-            printf '%s' "$KEY" | base64 -d > ~/.android/debug.keystore
-          fi
-          ./gradlew :app:assembleDevDebug :app:testDevDebugUnitTest --tests '*AutoplayVersionsTest' --tests '*QueueBuilderTest' --tests '*DlnaClockTest' --tests '*SearchSectionOrderTest'
-          mkdir release
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          for arch in universal; do
-            apk="app/build/outputs/apk/dev/debug/app-dev-$arch-debug.apk"
-            "$signer" verify "$apk"
-            cp "$apk" "release/BitChord-v1.12-DLNA-RecFilter-$arch.apk"
-          done
-          cd release
-          sha256sum *.apk > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DLNA-RecFilter
-          path: release/*.apk
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/51900460883 --jq .head_sha)" = '8d0400bc810c137a7efd370c2f40b2aa2be0e8c6'
+          gh run download 51900460883 -n DLNA-RecFilter
+          apk=BitChord-v1.12-DLNA-RecFilter-universal.apk
+          hash=0581cf29893f4522ad1b1cb2e97351be2ffb907e02355c25e7340d36a63d9d7e
+          echo "$hash  $apk" | sha256sum -c -
+          gh release view v1.12-dlna.5 --json body --jq .body | sed -n '/^>/p' > notes.md
+          grep -qi backup notes.md
+          cat >> notes.md <<'EOF'
+
+          **Build 6 uses a different signing certificate from Build 5.** If you already installed the RecFilter test APK, you have this build.
+
+          <table>
+          <tr>
+          <td width="50%" valign="top">
+          <h3>Features</h3>
+          <ul>
+          <li><b>DLNA/UPnP</b> — Cast to network speakers and streamers.</li>
+          <li><b>Lossless casting</b> — Stream to compatible devices.</li>
+          <li><b>Artwork gradients</b> — Blend cover colors into the header.</li>
+          <li><b>Artist essentials</b> — Explore up to 15 artists.</li>
+          <li><b>Artist radio</b> — Discover up to four stations.</li>
+          <li><b>Related releases</b> — Browse similar artists.</li>
+          <li><b>Search order</b> — Drag sections to reorder results.</li>
+          <li><b>Duplicate detection</b> — Match localized credits by artist and album IDs.</li>
+          </ul>
+          </td>
+          <td width="50%" valign="top">
+          <h3>New</h3>
+          <b>Settings → Miscellaneous → Recommendation filter</b>
+          <ul>
+          <li><b>Off</b> — Keep the original recommendations.</li>
+          <li><b>Group song versions</b> — Keep one version per match.</li>
+          <li><b>Prefer official audio</b> — Group duplicates and skip videos while retaining unclassified tracks.</li>
+          <li><b>Official audio only</b> — Keep confirmed Art Tracks and exclude duplicates and tracks labeled live.</li>
+          </ul>
+          </td>
+          </tr>
+          </table>
+
+          Applies to Top Picks, artist recommendations, radio and AutoPlay. Strict filtering can leave some stations empty. The old live filter maps to Official audio only when its saved preference is available.
+
+          [Build and targeted tests](https://github.com/wjd557-arch/BitChord-DLNA/actions/runs/51900460883)
+          EOF
+          echo -e "\nSHA-256 `$hash`" >> notes.md
+          gh release create v1.12-dlna.6 "$apk" --prerelease --target 8d0400bc810c137a7efd370c2f40b2aa2be0e8c6 --title "BitChord 1.12 – DLNA+ (Unofficial Build 6)" --notes-file notes.md
+          gh release view v1.12-dlna.6 --json name,assets,isPrerelease --jq '[.name,.isPrerelease,.assets[].name,.assets[].digest]'
