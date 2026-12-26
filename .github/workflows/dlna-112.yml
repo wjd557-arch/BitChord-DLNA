@@ -1,42 +1,37 @@
-name: BitChord Artist discovery test APK
+name: Publish tested Discovery V2
 on:
   push:
-    branches: ['test/discovery-localized-112']
+    branches: ['release/v1.12-dlna.5']
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  build:
+  publish:
     if: github.repository == 'wjd557-arch/BitChord-DLNA'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Check installed platforms
-        run: ls "$ANDROID_HOME/platforms"
-      - name: Build and verify phone APKs
+      - name: Verify tested build and publish fork prerelease
         env:
-          KEY: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          set -eu
-          if [ -n "$KEY" ]; then
-            mkdir -p ~/.android
-            printf '%s' "$KEY" | base64 -d > ~/.android/debug.keystore
-          fi
-          ./gradlew :app:assembleDevDebug :app:testDevDebugUnitTest --tests '*AutoplayVersionsTest' --tests '*QueueBuilderTest' --tests '*DlnaClockTest' --tests '*SearchSectionOrderTest'
-          mkdir release
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          for arch in universal; do
-            apk="app/build/outputs/apk/dev/debug/app-dev-$arch-debug.apk"
-            "$signer" verify "$apk"
-            cp "$apk" "release/BitChord-v1.12-DLNA-DiscoveryV2-$arch.apk"
-          done
-          cd release
-          sha256sum *.apk > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DLNA-DiscoveryV2
-          path: release/*.apk
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/51876571471 --jq .head_sha)" = '306fa7f49498066608be5c669a95ceb5c5204732'
+          gh run download 51876571471 -n DLNA-DiscoveryV2
+          apk=BitChord-v1.12-DLNA-DiscoveryV2-universal.apk
+          echo "fbd3fbdb39db8a6d74891fcb849c3923fc53474edf65e702a21b5b9df020f658  $apk" | sha256sum -c -
+          cat > notes.md <<'EOF'
+          Android community build based on BitChord 1.12 with DLNA/UPnP and optional artwork gradients.
+
+          - Discover up to 15 artists and four related radio and release rows based on listening history.
+          - Drag search sections into your preferred order in Settings → Content preferences → Search result order.
+          - Group song versions across languages using artist and release IDs and optionally skip live tracks in recommendations.
+
+          **Installation:** This universal test APK uses a different signing certificate from the previous ArtistDiscovery and LiveFilter builds. Back up your data before uninstalling any incompatible build. If you already use Discovery V2, no reinstall is needed.
+
+          [Build and targeted tests](https://github.com/wjd557-arch/BitChord-DLNA/actions/runs/51876571471)
+
+          SHA-256 `fbd3fbdb39db8a6d74891fcb849c3923fc53474edf65e702a21b5b9df020f658`
+          EOF
+          gh release create v1.12-dlna.5 "$apk" --prerelease --target 306fa7f49498066608be5c669a95ceb5c5204732 --title "BitChord v1.12 DLNA.5 — Artist Discovery & Search" --notes-file notes.md
+          gh release view v1.12-dlna.5 --json url,assets,isPrerelease --jq '[.url,.isPrerelease,.assets[].name]'
