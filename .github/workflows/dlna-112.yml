@@ -1,7 +1,7 @@
-name: Publish tested recommendation filter build
+name: Verify Build 6 checksum in release notes
 on:
   push:
-    branches: ['release/v1.12-dlna.6']
+    branches: ['docs/build6-checksum']
 permissions:
   actions: read
   contents: write
@@ -16,49 +16,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          test "$(gh api repos/$GH_REPO/actions/runs/51900460883 --jq .head_sha)" = '8d0400bc810c137a7efd370c2f40b2aa2be0e8c6'
-          gh run download 51900460883 -n DLNA-RecFilter
-          apk=BitChord-v1.12-DLNA-RecFilter-universal.apk
-          hash=0581cf29893f4522ad1b1cb2e97351be2ffb907e02355c25e7340d36a63d9d7e
-          echo "$hash  $apk" | sha256sum -c -
-          gh release view v1.12-dlna.5 --json body --jq .body | sed -n '/^>/p' > notes.md
-          grep -qi backup notes.md
-          cat >> notes.md <<'EOF'
-
-          **Build 6 uses a different signing certificate from Build 5.** If you already installed the RecFilter test APK, you have this build.
-
-          <table>
-          <tr>
-          <td width="50%" valign="top">
-          <h3>Features</h3>
-          <ul>
-          <li><b>DLNA/UPnP</b> — Cast to network speakers and streamers.</li>
-          <li><b>Lossless casting</b> — Stream to compatible devices.</li>
-          <li><b>Artwork gradients</b> — Blend cover colors into the header.</li>
-          <li><b>Artist essentials</b> — Explore up to 15 artists.</li>
-          <li><b>Artist radio</b> — Discover up to four stations.</li>
-          <li><b>Related releases</b> — Browse similar artists.</li>
-          <li><b>Search order</b> — Drag sections to reorder results.</li>
-          <li><b>Duplicate detection</b> — Match localized credits by artist and album IDs.</li>
-          </ul>
-          </td>
-          <td width="50%" valign="top">
-          <h3>New</h3>
-          <b>Settings → Miscellaneous → Recommendation filter</b>
-          <ul>
-          <li><b>Off</b> — Keep the original recommendations.</li>
-          <li><b>Group song versions</b> — Keep one version per match.</li>
-          <li><b>Prefer official audio</b> — Group duplicates and skip videos while retaining unclassified tracks.</li>
-          <li><b>Official audio only</b> — Keep confirmed Art Tracks and exclude duplicates and tracks labeled live.</li>
-          </ul>
-          </td>
-          </tr>
-          </table>
-
-          Applies to Top Picks, artist recommendations, radio and AutoPlay. Strict filtering can leave some stations empty. The old live filter maps to Official audio only when its saved preference is available.
-
-          [Build and targeted tests](https://github.com/wjd557-arch/BitChord-DLNA/actions/runs/51900460883)
-          EOF
-          echo -e "\nSHA-256 `$hash`" >> notes.md
-          gh release create v1.12-dlna.6 "$apk" --prerelease --target 8d0400bc810c137a7efd370c2f40b2aa2be0e8c6 --title "BitChord 1.12 – DLNA+ (Unofficial Build 6)" --notes-file notes.md
-          gh release view v1.12-dlna.6 --json name,assets,isPrerelease --jq '[.name,.isPrerelease,.assets[].name,.assets[].digest]'
+          gh release view v1.12-dlna.6 --json body,assets > data.json
+          python3 - <<'PY'
+          import json
+          r=json.load(open('data.json'))
+          h=r['assets'][0]['digest'].split(':')[1]
+          assert h=='0581cf29893f4522ad1b1cb2e97351be2ffb907e02355c25e7340d36a63d9d7e'
+          body=r['body'].rstrip()
+          assert body.endswith('SHA-256') and 'backup' in body and '<h3>New</h3>' in body
+          open('notes.md','w').write(body+' `'+h+'`')
+          PY
+          gh release edit v1.12-dlna.6 --notes-file notes.md
+          gh release view v1.12-dlna.6 --json body --jq .body | grep 'SHA-256'
