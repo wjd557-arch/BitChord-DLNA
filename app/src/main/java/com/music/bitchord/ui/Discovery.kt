@@ -76,6 +76,7 @@ internal object Discovery {
         val rng = Random(if (key == "weekly") (day + 3) / 7 else day)
         val youtubeId = Regex("[a-zA-Z0-9_-]{11}")
         val seeds = history.filter { it.artist.isNotBlank() && !it.isPodcast && youtubeId.matches(it.videoId) }.distinctBy { artist(it) }.take(40).shuffled(rng)
+        val genres = listOf("jazz fusion", "funk", "progressive rock", "metal", "soul")
         val requests = when {
             key == "similar" -> seeds.take(1).map { seed -> async {
                 val name = ListeningStats.primaryArtist(seed.artist) ?: seed.artist
@@ -83,11 +84,16 @@ internal object Discovery {
                     tracks(related).filter { it.artist.contains(related, ignoreCase = true) }
                 } }.awaitAll().flatten()
             } }
-            seeds.isEmpty() -> listOf("jazz fusion", "funk", "progressive rock", "metal", "soul")
+            seeds.isEmpty() -> genres
                 .shuffled(rng).take(3).map { genre -> async { tracks(genre) } }
             else -> seeds.take(4).map { seed -> async { Music.radio(seed.videoId).getOrNull().orEmpty() } }
         }
-        val songs = select(requests.awaitAll().flatten().shuffled(rng), history)
+        val primary = requests.awaitAll().flatten().shuffled(rng)
+        val first = select(primary, history)
+        val songs = if (key != "similar" && seeds.isNotEmpty() && first.size < 10) {
+            val extra = genres.shuffled(rng).take(2).map { genre -> async { tracks(genre) } }
+            select(first + extra.awaitAll().flatten().shuffled(rng), history)
+        } else first
         val items = songs.map { ShelfItem(it.title, it.artist, it.thumbnailUrl, it.videoId, null, it.isVideo) }
         listOf(HomeShelf(category.title, items, layout = ShelfLayout.LIST))
     }
