@@ -6,6 +6,11 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.forms.FormDataContent
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -258,6 +263,27 @@ object LastFM {
                 secret = secret,
                 sessionKey = sessionKey,
             )
+    }
+
+    fun canDiscover(): Boolean = runtimeConfig.let {
+        it.endpoint == DEFAULT_API_ENDPOINT && it.apiKey.isNotBlank() && !it.sessionKey.isNullOrBlank()
+    }
+
+    suspend fun similarArtists(artist: String): List<String> {
+        val config = runtimeConfig
+        if (config.endpoint != DEFAULT_API_ENDPOINT || config.apiKey.isBlank() || config.sessionKey.isNullOrBlank()) return emptyList()
+        val response = client.get(DEFAULT_API_ENDPOINT) {
+            parameter("method", "artist.getsimilar")
+            parameter("artist", artist)
+            parameter("api_key", config.apiKey)
+            parameter("format", "json")
+            parameter("limit", 15)
+        }
+        if (!response.status.isSuccess()) return emptyList()
+        return json.parseToJsonElement(response.bodyAsText()).jsonObject["similarartists"]
+            ?.jsonObject?.get("artist")?.jsonArray.orEmpty()
+            .mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content }
+            .filter { it.isNotBlank() }
     }
 
     fun currentConfig(): RuntimeConfig = runtimeConfig

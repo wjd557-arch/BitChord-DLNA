@@ -277,6 +277,7 @@ import com.music.bitchord.playback.QualityUpgrade
 import com.music.bitchord.playback.rememberMediaController
 import com.music.bitchord.playback.rememberPlayerState
 import com.music.bitchord.playback.setQueueDragActive
+import com.music.bitchord.ui.Discovery
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.SearchSource
 import com.music.bitchord.ui.components.BottomFadeScrim
@@ -3684,10 +3685,17 @@ private fun BitChordApp(
                                     contentPadding = listPadding,
                                     onLoadMore = if (selectedHomeChip != null) viewModel::loadMoreHomeChip else viewModel::loadMoreHome,
                                     loadingMore = if (selectedHomeChip != null) homeChipLoadingMore else homeLoadingMore,
-                                    chips = homeChips,
+                                    chips = Discovery.categories.take(4).map {
+                                        com.music.bitchord.data.model.HomeChip(it.title, it.browseId)
+                                    } + homeChips,
                                     selectedChip = selectedHomeChip,
                                     onChipSelect = if (hideHomeChips) null else { chip ->
-                                        viewModel.selectHomeChip(chip)
+                                        val category = Discovery.categories.find { it.browseId == chip?.params }
+                                        if (category != null) {
+                                            selectedTab = TAB_EXPLORE
+                                            viewModel.openMoodGenre(category)
+                                            scope.launch { moodGenreListState.scrollToItem(0) }
+                                        } else viewModel.selectHomeChip(chip)
                                         // The chip row is at the head of the feed; a new feed starts there.
                                         scope.launch { homeListState.scrollToItem(0) }
                                     },
@@ -3722,7 +3730,21 @@ private fun BitChordApp(
                                         title = category.title,
                                         state = moodGenreShelves,
                                         listState = moodGenreListState,
-                                        onItemClick = { item ->
+                                        onItemClick = click@{ item ->
+                                            if (category.browseId.startsWith("discover/") && item.videoId != null) {
+                                                val shelf = (moodGenreShelves as? UiState.Success)?.data
+                                                    ?.firstOrNull { item in it.items }
+                                                val queue = shelf?.items.orEmpty().mapNotNull { row ->
+                                                    row.videoId?.let { id ->
+                                                        Song(id, row.title, row.subtitle, row.thumbnailUrl, isVideo = row.isVideo)
+                                                    }
+                                                }
+                                                val index = queue.indexOfFirst { it.videoId == item.videoId }
+                                                if (index >= 0) {
+                                                    playFrom(queue, index, QueueSource(category.title, PlaybackSourceType.EXPLORE))
+                                                    return@click
+                                                }
+                                            }
                                             item.videoId?.let { videoId ->
                                                 playRadio(
                                                     Song(
@@ -3753,7 +3775,11 @@ private fun BitChordApp(
                                 } ?: ExploreScreen(
                                     state = exploreState,
                                     listState = exploreListState,
-                                    onCategoryClick = viewModel::openMoodGenre,
+                                    discovery = Discovery.categories,
+                                    onCategoryClick = {
+                                        viewModel.openMoodGenre(it)
+                                        scope.launch { moodGenreListState.scrollToItem(0) }
+                                    },
                                     onRetry = viewModel::loadExplore,
                                     refreshing = MainViewModel.Feed.EXPLORE in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },

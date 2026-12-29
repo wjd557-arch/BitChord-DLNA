@@ -1,0 +1,112 @@
+package com.music.bitchord.ui
+
+import com.music.bitchord.data.YtMusicRepository as Music
+import com.music.bitchord.data.model.*
+import com.music.bitchord.data.scrobbling.LastFM
+import com.music.bitchord.data.stats.ListeningStats
+import com.music.bitchord.data.stats.ReplayPeriod
+import kotlinx.coroutines.*
+import java.time.LocalDate
+import java.util.Locale
+import kotlin.random.Random
+
+internal object Discovery {
+    private fun entry(ko: String, en: String, key: String) =
+        MoodGenre(if (Locale.getDefault().language == "ko") ko else en, "discover/$key", null)
+
+    val categories get() = listOf(
+        entry("오늘의 발견", "Daily discovery", "daily"),
+        entry("최신 앨범·싱글", "New releases", "new"),
+        entry("한국 차트", "Korea charts", "KR"),
+        entry("글로벌 차트", "Global charts", "ZZ"),
+        entry("일본 차트", "Japan charts", "JP"),
+        entry("미국 차트", "US charts", "US"),
+        entry("이번 주 발견", "Weekly discovery", "weekly"),
+        entry("장르별 인기곡", "Genre playlists", "genres"),
+        entry("인기 음악 찾기", "Trending playlists", "trends"),
+    ) + if (LastFM.canDiscover()) listOf(entry("Last.fm 유사 음악", "Last.fm similar", "similar"))
+        else emptyList()
+
+    suspend fun load(category: MoodGenre): List<HomeShelf> {
+        val key = category.browseId.removePrefix("discover/")
+        val shelves = when (key) {
+            "new" -> releases()
+            "genres" -> coroutineScope {
+                listOf("Jazz fusion", "Funk", "Progressive rock", "Metal").map { genre ->
+                    async { playlists("Top $genre songs", genre).map { it.copy(title = genre, subtitle = it.title) } }
+                }.awaitAll().flatten()
+            }
+            "daily", "weekly", "similar" -> mix(category, key)
+            "trends" -> playlists("Trending music", "YouTube Music")
+            else -> {
+                val region = mapOf("KR" to "South Korea", "ZZ" to "Global", "JP" to "Japan", "US" to "United States").getValue(key)
+                Music.charts(key).getOrNull().orEmpty().filter { it.items.isNotEmpty() }
+                    .ifEmpty { playlists("Top songs $region", region) }
+            }
+        }
+        return shelves.filter { it.items.isNotEmpty() }
+    }
+
+    private suspend fun releases(): List<HomeShelf> {
+        val shelves = Music.homeSupplement("FEmusic_new_releases").getOrThrow()
+        val names = ListeningStats.summary(ReplayPeriod.ALL_TIME).artists.take(40)
+            .map { it.title.trim().lowercase() }.toSet()
+        val matching = shelves.flatMap { it.items }.filter { item ->
+            item.subtitle.split(" • ", " · ", ", ").any { it.trim().lowercase() in names }
+        }.distinctBy { it.browseId ?: it.videoId ?: it.title }
+        if (matching.isEmpty()) return shelves
+        val title = if (Locale.getDefault().language == "ko") "자주 듣는 아티스트의 신곡" else "New from your artists"
+        return listOf(HomeShelf(title, matching)) + shelves.map { it.copy(items = it.items - matching.toSet()) }
+    }
+
+    // Never present community search results as a verified ranking.
+    private suspend fun playlists(query: String, region: String): List<HomeShelf> {
+        val rows = Music.search(query, SearchFilter.PLAYLISTS).getOrNull().orEmpty()
+            .filterIsInstance<SearchResult.Browse>().map { it.item }.distinctBy { it.browseId }
+            .map { ShelfItem(it.title, it.subtitle, it.thumbnailUrl, null, it.browseId) }
+        val label = if (Locale.getDefault().language == "ko") "재생목록 검색 결과" else "Playlist search results"
+        return listOf(HomeShelf(label, rows, region))
+    }
+
+    private suspend fun mix(category: MoodGenre, key: String): List<HomeShelf> = coroutineScope {
+        val recent = async { Music.recentHistory().getOrNull().orEmpty() }
+        val local = ListeningStats.summary(ReplayPeriod.ALL_TIME).songs.map { it.song }
+        val history = (recent.await() + local).distinctBy { it.videoId }
+        val day = LocalDate.now().toEpochDay()
+        val rng = Random(if (key == "weekly") (day + 3) / 7 else day)
+        val youtubeId = Regex("[a-zA-Z0-9_-]{11}")
+        val seeds = history.filter { it.artist.isNotBlank() && !it.isPodcast && youtubeId.matches(it.videoId) }.distinctBy { artist(it) }.take(40).shuffled(rng)
+        val requests = when {
+            key == "similar" -> seeds.take(1).map { seed -> async {
+                val name = ListeningStats.primaryArtist(seed.artist) ?: seed.artist
+                LastFM.similarArtists(name).shuffled(rng).take(3).map { related -> async {
+                    tracks(related).filter { it.artist.contains(related, ignoreCase = true) }
+                } }.awaitAll().flatten()
+            } }
+            seeds.isEmpty() -> listOf("jazz fusion", "funk", "progressive rock", "metal", "soul")
+                .shuffled(rng).take(3).map { genre -> async { tracks(genre) } }
+            else -> seeds.take(4).map { seed -> async { Music.radio(seed.videoId).getOrNull().orEmpty() } }
+        }
+        val songs = select(requests.awaitAll().flatten().shuffled(rng), history)
+        val items = songs.map { ShelfItem(it.title, it.artist, it.thumbnailUrl, it.videoId, null, it.isVideo) }
+        listOf(HomeShelf(category.title, items, layout = ShelfLayout.LIST))
+    }
+
+    private suspend fun tracks(query: String) = Music.search(query, SearchFilter.SONGS)
+        .getOrNull().orEmpty().filterIsInstance<SearchResult.Track>().map { it.song }
+
+    private fun artist(song: Song) = (ListeningStats.primaryArtist(song.artist) ?: song.artist).trim().lowercase()
+
+    internal fun select(candidates: List<Song>, history: List<Song>): List<Song> {
+        val ids = history.mapTo(hashSetOf()) { it.videoId }
+        val titles = history.mapTo(hashSetOf()) { artist(it) to it.title.trim().lowercase() }
+        val counts = mutableMapOf<String, Int>()
+        return candidates.filter { song ->
+            val name = artist(song)
+            val count = counts[name] ?: 0
+            if (song.isPodcast || name.isBlank() || song.title.isBlank() || song.videoId.isBlank() || count >= 2 ||
+                !ids.add(song.videoId) || !titles.add(name to song.title.trim().lowercase())) false
+            else { counts[name] = count + 1; true }
+        }.take(30)
+    }
+}

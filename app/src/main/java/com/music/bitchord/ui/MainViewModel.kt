@@ -1873,21 +1873,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var categoryJob: Job? = null
+
     fun openMoodGenre(item: MoodGenre) {
+        categoryJob?.cancel()
         _selectedMoodGenre.value = item
         _moodGenreShelves.value = UiState.Loading
-        viewModelScope.launch {
-            _moodGenreShelves.value = YtMusicRepository.moodGenreShelves(item.browseId, item.params).fold(
+        categoryJob = viewModelScope.launch {
+            val discovery = item.browseId.startsWith("discover/")
+            val result = if (discovery) runCatching {
+                withContext(Dispatchers.IO) { Discovery.load(item) }
+            } else YtMusicRepository.moodGenreShelves(item.browseId, item.params)
+            currentCoroutineContext().ensureActive()
+            if (_selectedMoodGenre.value != item) return@launch
+            _moodGenreShelves.value = result.fold(
                 onSuccess = { shelves ->
                     if (shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore))
                     else UiState.Success(shelves)
                 },
-                onFailure = { UiState.Error(it.friendly()) },
+                onFailure = { UiState.Error(if (discovery) text(R.string.nothing_to_explore) else it.friendly()) },
             )
         }
     }
 
     fun closeMoodGenre(): Boolean {
+        categoryJob?.cancel()
         if (_selectedMoodGenre.value == null) return false
         _selectedMoodGenre.value = null
         return true
