@@ -1654,6 +1654,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_library.value is UiState.Success) refresh(Feed.LIBRARY)
     }
 
+    private val _homeMixes = MutableStateFlow<List<HomeShelf>>(emptyList())
+    val homeMixes = _homeMixes.asStateFlow()
+    private var mixJob: Job? = null
+    private var mixTime: Long? = null
+    private var mixListener: String? = null
+
     init {
         startSearchPipeline()
         startSuggestPipeline()
@@ -1729,7 +1735,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var homeStale = false
 
     /** Call when the home tab becomes visible. */
+    private fun updateMixes(force: Boolean = false) {
+        val identity = listenerKey()
+        if (mixListener != identity) {
+            mixJob?.cancel()
+            _homeMixes.value = emptyList()
+            mixTime = null
+            mixListener = identity
+        }
+        if (mixJob?.isActive == true) return
+        if (!force && mixTime?.let { android.os.SystemClock.elapsedRealtime() - it < 3600000L } == true) return
+        mixJob = viewModelScope.launch {
+            val shelves = runCatching { withContext(Dispatchers.IO) { Discovery.homeMixes() } }.getOrNull()
+            currentCoroutineContext().ensureActive()
+            if (listenerKey() == identity && !shelves.isNullOrEmpty()) {
+                _homeMixes.value = shelves
+                mixTime = android.os.SystemClock.elapsedRealtime()
+            }
+        }
+    }
+
     fun onHomeShown() {
+        updateMixes()
         if (!homeStale) return
         homeStale = false
         // A first load already in flight will pick the new play up by itself.
@@ -1909,21 +1936,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var categoryJob: Job? = null
+
     fun openMoodGenre(item: MoodGenre) {
+        categoryJob?.cancel()
         _selectedMoodGenre.value = item
         _moodGenreShelves.value = UiState.Loading
-        viewModelScope.launch {
-            _moodGenreShelves.value = YtMusicRepository.moodGenreShelves(item.browseId, item.params).fold(
+        categoryJob = viewModelScope.launch {
+            val discovery = item.browseId.startsWith("discover/")
+            val result = if (discovery) runCatching {
+                withContext(Dispatchers.IO) { Discovery.load(item) }
+            } else YtMusicRepository.moodGenreShelves(item.browseId, item.params)
+            currentCoroutineContext().ensureActive()
+            if (_selectedMoodGenre.value != item) return@launch
+            _moodGenreShelves.value = result.fold(
                 onSuccess = { shelves ->
                     if (shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore))
                     else UiState.Success(shelves)
                 },
-                onFailure = { UiState.Error(it.friendly()) },
+                onFailure = { UiState.Error(if (discovery) text(R.string.nothing_to_explore) else it.friendly()) },
             )
         }
     }
 
     fun closeMoodGenre(): Boolean {
+        categoryJob?.cancel()
         if (_selectedMoodGenre.value == null) return false
         _selectedMoodGenre.value = null
         return true
@@ -1936,6 +1973,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadHome() {
+        updateMixes()
         val identity = listenerKey()
         val generation = homeLoadGeneration.incrementAndGet()
         _home.value = UiState.Loading
@@ -2142,6 +2180,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Refreshes the core feed without blanking the current Play page first. */
     private suspend fun refreshHome(identity: String?) = coroutineScope {
+        updateMixes(force = true)
         val recent = if (_signedIn.value) async { YtMusicRepository.homeRecentlyPlayed() } else null
         // Top Picks keeps to its hour; a pull refreshes the feed, not the
         // picks, unless the hour has already turned over.

@@ -557,6 +557,13 @@ object Innertube {
      *   that needs YouTube's titles in one fixed language to read them, rather
      *   than to show them.
      */
+    suspend fun charts(country: String): JsonObject = postMusic("browse") {
+        put("browseId", "FEmusic_charts")
+        putJsonObject("formData") {
+            putJsonArray("selectedValues") { add(country) }
+        }
+    }
+
     suspend fun browse(browseId: String, params: String? = null, language: String? = null): JsonObject =
         postMusic("browse", language = language) {
             put("browseId", browseId)

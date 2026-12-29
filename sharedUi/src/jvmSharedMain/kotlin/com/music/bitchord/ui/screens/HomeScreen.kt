@@ -195,6 +195,8 @@ fun HomeScreen(
      * [selectedChip], [state] is that chip's feed and the page's own shelves
      * (Top Picks, Find Your Mood, Recents) step aside, as on the official app.
      */
+    mixes: List<HomeShelf> = emptyList(),
+    onMixClick: ((HomeShelf, ShelfItem) -> Unit)? = null,
     chips: List<HomeChip> = emptyList(),
     selectedChip: HomeChip? = null,
     /** A chip, or null for "All": the whole feed. */
@@ -278,6 +280,19 @@ fun HomeScreen(
             if (onChipSelect != null && chips.isNotEmpty()) {
                 item(key = "home-chips") {
                     HomeChipRow(chips, selectedChip, onChipSelect)
+                }
+            }
+            if (!chipFeed && onMixClick != null) {
+                mixes.forEachIndexed { index, mix ->
+                    item(key = "discovery-mix-$index") {
+                        Shelf(
+                            shelf = mix,
+                            onItemClick = { onMixClick(mix, it) },
+                            onItemLongPress = onItemLongPress,
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                        )
+                    }
                 }
             }
             // Speed dial leads Home once the feed lands (see

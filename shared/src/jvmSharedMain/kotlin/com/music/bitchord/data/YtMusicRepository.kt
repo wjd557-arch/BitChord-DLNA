@@ -110,6 +110,10 @@ object YtMusicRepository {
     suspend fun homeRecentlyPlayed(): Result<HomeShelf?> = call("home:recent") { recentlyPlayed() }
 
     /** Extra Play shelves are independently fetchable so each can appear as soon as it arrives. */
+    suspend fun charts(country: String): Result<List<HomeShelf>> = call("charts:$country") {
+        InnertubeParser.parseHome(Innertube.charts(country))
+    }
+
     suspend fun homeSupplement(browseId: String): Result<List<HomeShelf>> = call("home:$browseId") {
         shelvesOf(browseId)
     }
